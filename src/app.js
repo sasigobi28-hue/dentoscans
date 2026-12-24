@@ -67,9 +67,9 @@ async function openProject(r){
   let b;try{b=await tx('data','readonly',t=>t.objectStore('data').get(r.id))}catch(e){}if(!b){screen('load');fail('read');return}
   project=r;const nm=r.name||'Project';if(r.lens.length===1){picked=b;openScan('',nm,b.size,false)}else{let o=0;openScan('',nm,0,false,r.lens.map(n=>{const c=b.slice(o,o+n);o+=n;return c}))}}
 let bars=false;function setBars(v){bars=v;closeList();document.body.classList.toggle('nobar',!v);$('#hm').setAttribute('aria-expanded',v)}
-function screen(s){document.body.dataset.s=s;if(s!=='view'){$('#one').hidden=true;document.body.classList.add('nobar')}turn();N&&N.bars(s!=='view'&&s!=='load')}
+function screen(s){document.body.dataset.s=s;if(s!=='home')$('#np').open=false;if(s!=='view'){$('#one').hidden=true;document.body.classList.add('nobar')}turn();N&&N.bars(s!=='view'&&s!=='load')}
 let where='';
-function fail(code){clearInterval(watch);$('#e-d').textContent=code==='nodicom'||code==='password'||code==='rar'?'':`Version ${VER} · ${code} · ${where} · ${navigator.hardwareConcurrency||'?'} cores · ${navigator.deviceMemory||'?'} GB · Chrome ${(/Chrome\/(\d+)/.exec(navigator.userAgent)||[])[1]||'?'}`;busy=false;for(const w of crew)w.terminate();crew=[];if(worker){worker.terminate();worker=null}const e=ERR[code]||ERR.read;$('#e-ta').textContent='Could not open this scan';$('#e-en').textContent=e[0];screen('error')}
+function fail(code){clearInterval(watch);step(null);$('#e-d').textContent=code==='password'||code==='rar'?'':`Version ${VER} · ${code} · ${where} · ${navigator.hardwareConcurrency||'?'} cores · ${navigator.deviceMemory||'?'} GB · Chrome ${(/Chrome\/(\d+)/.exec(navigator.userAgent)||[])[1]||'?'}`;busy=false;for(const w of crew)w.terminate();crew=[];if(worker){worker.terminate();worker=null}const e=ERR[code]||ERR.read;$('#e-ta').textContent='Could not open this scan';$('#e-en').textContent=e[0];screen('error')}
 // a background worker where the host allows one, otherwise the same reader on this page
 function startWorker(inline){
   const local=()=>{const sc={},w={postMessage:m=>setTimeout(()=>sc.onmessage&&sc.onmessage({data:m})),terminate(){sc.onmessage=null;w.onmessage=null}};sc.post=m=>setTimeout(()=>w.onmessage&&w.onmessage({data:m}));window.__wk(sc);return w};
@@ -82,10 +82,10 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
-const VER='1.5';let saving=null,watch=0,beat=0;
+const VER='1.6';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
-function begin(name){if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
-function show(me,series){clearInterval(watch);pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);autosave();if(N)N.loaded()},200)}
+function begin(name){$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
+function show(me,series){clearInterval(watch);step(null);gentle=false;pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);autosave();if(N)N.loaded()},200)}
 let crew=[];
 // where the bytes come from: a chosen file, or the Android app
 const viaUrl=async b=>{const u=URL.createObjectURL(b);try{return await(await fetch(u)).arrayBuffer()}finally{URL.revokeObjectURL(u)}};
@@ -102,13 +102,25 @@ async function zipList(src){
     p+=46+nl+xl+cl;if(name.endsWith('/')||JUNK.test(name)||/(^|\/)(DICOMDIR|\._[^/]*)$|__MACOSX\//.test(name)||us<140)continue;if(fl&1)throw{code:'password'};
     L.push({size:cs,zip:m===8,full:us,bad:m!==0&&m!==8,get:async()=>{const h=await src.read(of,Math.min(30+nl+xl+64+cs,src.size-of)),g=new DataView(h.buffer,h.byteOffset),o=30+g.getUint16(26,true)+g.getUint16(28,true);return o+cs<=h.length?h.slice(o,o+cs):src.read(of+o,cs)}})}
   return L}
+// a note of the step under way: if the phone kills the page, the next start can say so and go easier
+const step=t=>{try{t?localStorage.setItem('dento-step',JSON.stringify([t,Date.now()])):localStorage.removeItem('dento-step')}catch(e){}};
+let gentle=false;try{const v=JSON.parse(localStorage.getItem('dento-step')||'null');if(v&&Date.now()-v[1]<9e5){const l=v[0]!=='choosing';gentle=l;$('#hint').textContent=l?`The phone closed this page while loading (${v[0]}), most likely for lack of memory. Close other apps and open the scan again. It will now load one file at a time.`:'The phone closed this page while the folder was being chosen. Close other apps and try again, or make the folder a ZIP in My Files and open that.';$('#hint').hidden=false}}catch(e){}step(null);
+addEventListener('pagehide',()=>step(null));
+// Chrome can hand over the folder itself, so files are read one by one instead of all being collected first
+async function fromFolder(){
+  let h;step('choosing');try{h=await window.showDirectoryPicker({id:'scans',mode:'read'})}catch(e){step(null);if(e&&e.name==='AbortError')return true;return false}
+  const me=begin(h.name);$('#l-st').textContent='Finding files';$('#bar').classList.add('wait');const t0=performance.now();const L=[];
+  const walk=async(d,n)=>{for await(const x of d.values()){if(me!==job)return;if(x.kind==='directory'){if(n<6)await walk(x,n+1)}else if(!JUNK.test(x.name)&&!/^(DICOMDIR$|\.)/i.test(x.name)){L.push({name:x.name,size:0,arrayBuffer:async()=>(await x.getFile()).arrayBuffer()});if(L.length%20===0)$('#l-st').textContent=L.length+' files found'}}};
+  try{await walk(h,0)}catch(e){console.warn('folder',e);if(me===job&&!L.length){where='folder '+(e&&e.name);fail('read');return true}}
+  $('#bar').classList.remove('wait');if(me!==job)return true;where=`folder ${L.length} files, ${((performance.now()-t0)/1000).toFixed(1)} s`;if(!L.length){fail('nodicom');return true}
+  if(L.length===1){try{picked=new File([await L[0].arrayBuffer()],L[0].name)}catch(e){fail('read');return true}openScan('',L[0].name,picked.size,false)}else openScan('',h.name,0,false,L);return true}
 window.openScan=async(url,name,size,low,files,lead,again)=>{
-  const want=again?again.want:files&&study;study='';const me=begin(name),file=again?again.file:picked,safe=!!again,level=again?again.level:0;picked=null;restore=again?again.restore:project;project=null;
+  const want=again?again.want:files&&study;study='';const me=begin(name),file=again?again.file:picked,level=again?again.level:gentle?1:0,safe=level>0;picked=null;restore=again?again.restore:project;project=null;
   // if nothing moves for a while, start over one file at a time; if that stops too, say where
-  let room=0;const keepBack=restore,tap=t=>{beat=performance.now();if(t)where=['fast ','safe ','inline '][level]+t};tap('start');clearInterval(watch);
+  let room=0;const keepBack=restore,tap=t=>{beat=performance.now();if(t){where=['fast ','safe ','inline '][level]+t;step(where)}};tap('start');clearInterval(watch);
   watch=setInterval(()=>{if(me!==job||document.body.dataset.s!=='load'){clearInterval(watch);return}if(document.hidden){beat=performance.now();return}
     if(performance.now()-beat>[12000,20000,60000][level]+room/2e3){clearInterval(watch);console.warn('stalled',where);if(level>1)fail('stuck');else openScan(url,name,size,low,files,lead,{want,file,restore:keepBack,level:level+1})}},1000);
-  const mem=navigator.deviceMemory||4,budget=low?9e7:mem>=8?4.2e8:mem>=4?2.6e8:1.4e8,live=()=>me===job;
+  const mem=navigator.deviceMemory||4,budget=low?9e7:gentle?1.3e8:mem>=8?4.2e8:mem>=4?2.6e8:1.4e8,live=()=>me===job;
   const hire=async()=>{const w=await startWorker(level>1);if(!live()){w.terminate();throw 0}crew.push(w);w.onerror=()=>live()&&fail('memory');w.wait=null;
     w.onmessage=e=>{const m=e.data;if(!live())return;tap();if(m.t==='ack'||m.t==='part'){const f=w.wait;w.wait=null;f&&f(m)}else if(m.t==='count'){if(w.solo)$('#l-st').textContent=m.count+' slices'}else if(m.t==='building'){tap('building');room=3e7;$('#l-st').textContent='Building 3D view';pct(.95)}else if(m.t==='error'){console.warn('scan',m.code,m.detail);fail(m.code)}else if(m.t==='done')show(me,m.series)};
     w.ask=(m,t)=>new Promise(r=>{w.wait=r;w.postMessage(m,t||[])});w.postMessage({t:'start',study:want||'',lead:!!lead,budget});return w};
@@ -424,7 +436,7 @@ $('#rn').oninput=e=>{notes=e.target.value;touch()};$('#rx').onclick=()=>$('#rep'
 $('#rg').onclick=async()=>{const b=$('#rg');b.disabled=true;b.textContent='Making PDF…';try{const f=await report($('#rn').value.trim());$('#rep').close();await saveFile(f,'Dentoscans-Report.pdf','Report saved')}catch(e){console.error(e);shot=null;toast('The report could not be made')}b.disabled=false;b.textContent='Save PDF'};
 $('#reset').onclick=()=>{meas=[];resetView()};$('#reset3').onclick=()=>{gl.reset();thr=clamp((S.thr-S.lo)/(S.hi-S.lo),.05,.92);$('#thr').value=thr*1000;$('#cut').value=0;paint('d3')};
 $('#ser').onchange=e=>pick(+e.target.value);
-$('#back').onclick=()=>{if(S&&S.three)big=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
+$('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(S&&S.three)big=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
 $('#i').onclick=()=>{const s=S,r=[['Patient',s.meta.name],['Age / sex',s.who],['Scan date',s.when],['ID',s.meta.id],['Machine',[s.meta.maker,s.meta.model].filter(Boolean).join(' ')],['Size',s.dims.join(' × ')]];if(s.spacing)r.push(['Voxel',s.sp.slice(0,s.three?3:2).map(v=>v.toFixed(2)).join(' × ')+' mm']);r.push(['Read',`${s.read.files} files, ${s.read.slices} slices`],['Format',s.read.ts+(s.read.err?' · '+s.read.err:'')]);if(s.bin>1)r.push(['Detail',`Reduced ${s.bin}× to fit this phone`]);
   $('#i-l').innerHTML='';for(const[a,b]of r)if(b){const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;$('#i-l').append(t,d)}$('#info').showModal()};
 $('#onex').onclick=()=>$('#one').hidden=true;
@@ -436,8 +448,15 @@ for(const f of[$('#file'),$('#file2'),$('#dir'),$('#dir2')]){
   const folder=f.id.startsWith('dir');
   if(N){f.parentNode.onclick=()=>f.id==='dir2'?N.siblings(true):(study='',folder?N.pickFolder():N.pick());f.remove();continue}
   // a file window takes the focus away; if it does not, this host has no file access
-  f.onclick=()=>{if(f.id!=='dir2')study='';let left=false;const a=()=>{left=true};addEventListener('blur',a,{once:true});document.addEventListener('visibilitychange',a,{once:true});setTimeout(()=>{if(!left&&!busy&&document.hasFocus()&&document.body.dataset.s==='home')$('#hint').hidden=false},2500)};
-  f.onchange=e=>{$('#hint').hidden=true;const a=[...e.target.files].filter(x=>!JUNK.test(x.name)),x=a[0];if(a.length>1)openScan('',a.length+' files',0,false,a);else if(x){picked=x;openScan('',x.name,x.size,false)}e.target.value=''};
+  f.onclick=e=>{if(f.id!=='dir2')study='';
+    if(folder){
+      if(window.showDirectoryPicker&&!f.plain){e.preventDefault();fromFolder().then(ok=>{if(!ok){f.plain=true;f.click()}});return}
+      // Chrome gathers every file before it answers: show that it is working as soon as the folder window closes
+      step('choosing');let me=0;const back=()=>setTimeout(()=>{if(f.waiting&&!me&&!document.hidden){me=begin('');$('#l-st').textContent='Your phone is collecting the files';$('#bar').classList.add('wait')}},300);f.waiting=true;
+      f.stop=()=>{f.waiting=false;$('#bar').classList.remove('wait');step(null);removeEventListener('focus',back);document.removeEventListener('visibilitychange',back)};addEventListener('focus',back);document.addEventListener('visibilitychange',back);return}
+    let left=false;const a=()=>{left=true};addEventListener('blur',a,{once:true});document.addEventListener('visibilitychange',a,{once:true});setTimeout(()=>{if(!left&&!busy&&document.hasFocus()&&document.body.dataset.s==='home')$('#hint').hidden=false},2500)};
+  f.addEventListener('cancel',()=>{f.stop&&f.stop();if(document.body.dataset.s==='load')screen('home')});
+  f.onchange=e=>{f.stop&&f.stop();$('#hint').hidden=true;const all=[...e.target.files],a=all.filter(x=>!JUNK.test(x.name)),x=a[0];if(a.length>1)openScan('',a.length+' files',0,false,a);else if(x){picked=x;openScan('',x.name,x.size,false)}else{begin('');where=`folder gave ${all.length} files`;fail('nodicom')}e.target.value=''};
 }
 $('#home').onclick=()=>{screen('home')};
 let calm3=0;new ResizeObserver(()=>{closeList();if(S){paint('ax','co','sa');clearTimeout(calm3);calm3=setTimeout(()=>paint('d3'),90)}}).observe(grid);
