@@ -8,6 +8,7 @@ corrupt:['The scan files are damaged and could not be read.'],
 format:['This DICOM compression type is not supported.'],
 memory:['Not enough phone memory. Close other apps and try again.'],
 saved:['This saved project is damaged. Delete it and open the scan file again.'],
+stuck:['The scan stopped loading. Close other apps, open the page again in Chrome and try once more. If it happens again, send this screen to The Dentoscans.'],
 read:['The file could not be read. Open it again from WhatsApp.']};
 const PL={ax:{n:'Axial',u:0,v:1,s:2,l:['R','L','A','P'],c:'#f2b632'},co:{n:'Coronal',u:0,v:2,s:1,l:['R','L','S','I'],c:'#c65cf0'},sa:{n:'Sagittal',u:1,v:2,s:0,l:['A','P','S','I'],c:'#22d8a6'}};
 let S=null,all=[],big=false,main='d3',tool='cross',cur=[0,0,0],lo=0,hi=1,thr=.4,mode3=0,view={},meas=[],lut=new Uint32Array(65536),worker=null,job=0,lines=true,lutV=0,quick=false,inv=false,dirty=new Set(),raf=0,settle=0,busy=false;
@@ -67,24 +68,28 @@ async function openProject(r){
   project=r;const nm=r.name||'Project';if(r.lens.length===1){picked=b;openScan('',nm,b.size,false)}else{let o=0;openScan('',nm,0,false,r.lens.map(n=>{const c=b.slice(o,o+n);o+=n;return c}))}}
 let bars=false;function setBars(v){bars=v;closeList();document.body.classList.toggle('nobar',!v);$('#hm').setAttribute('aria-expanded',v)}
 function screen(s){document.body.dataset.s=s;if(s!=='view'){$('#one').hidden=true;document.body.classList.add('nobar')}turn();N&&N.bars(s!=='view'&&s!=='load')}
-function fail(code){busy=false;for(const w of crew)w.terminate();crew=[];if(worker){worker.terminate();worker=null}const e=ERR[code]||ERR.read;$('#e-ta').textContent='Could not open this scan';$('#e-en').textContent=e[0];screen('error')}
+let where='';
+function fail(code){clearInterval(watch);$('#e-d').textContent=code==='nodicom'||code==='password'||code==='rar'?'':`Version ${VER} · ${code} · ${where} · ${navigator.hardwareConcurrency||'?'} cores · ${navigator.deviceMemory||'?'} GB · Chrome ${(/Chrome\/(\d+)/.exec(navigator.userAgent)||[])[1]||'?'}`;busy=false;for(const w of crew)w.terminate();crew=[];if(worker){worker.terminate();worker=null}const e=ERR[code]||ERR.read;$('#e-ta').textContent='Could not open this scan';$('#e-en').textContent=e[0];screen('error')}
 // a background worker where the host allows one, otherwise the same reader on this page
-function startWorker(){
+function startWorker(inline){
   const local=()=>{const sc={},w={postMessage:m=>setTimeout(()=>sc.onmessage&&sc.onmessage({data:m})),terminate(){sc.onmessage=null;w.onmessage=null}};sc.post=m=>setTimeout(()=>w.onmessage&&w.onmessage({data:m}));window.__wk(sc);return w};
+  if(inline)return Promise.resolve(local());
   return new Promise(res=>{let w;try{w=new Worker(URL.createObjectURL(new Blob(['self.post=function(m,t){self.postMessage(m,t)};('+window.__wk+')(self)'],{type:'text/javascript'})))}catch(e){return res(local())}
-    const t=setTimeout(()=>{w.terminate();res(local())},4000);
+    const t=setTimeout(()=>{w.terminate();res(local())},15000);
     w.onerror=e=>{e.preventDefault&&e.preventDefault();clearTimeout(t);w.terminate();res(local())};
     w.onmessage=()=>{clearTimeout(t);w.onerror=null;res(w)}});
 }
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
-let saving=null;
+const VER='1.5';let saving=null,watch=0,beat=0;
+$('#ver').textContent='Version '+VER;
 function begin(name){if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
-function show(me,series){pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);autosave();if(N)N.loaded()},200)}
+function show(me,series){clearInterval(watch);pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);autosave();if(N)N.loaded()},200)}
 let crew=[];
 // where the bytes come from: a chosen file, or the Android app
-const fromBlob=b=>({size:b.size,read:async(o,n)=>new Uint8Array(await b.slice(o,o+n).arrayBuffer())});
+const viaUrl=async b=>{const u=URL.createObjectURL(b);try{return await(await fetch(u)).arrayBuffer()}finally{URL.revokeObjectURL(u)}};
+const fromBlob=(b,safe)=>({size:b.size,read:async(o,n)=>new Uint8Array(await(safe?viaUrl(b.slice(o,o+n)):b.slice(o,o+n).arrayBuffer()))});
 const fromApp=(url,size)=>({size,read:async(o,n)=>{const r=await fetch(url+'?r='+o+'-'+n);if(!r.ok)throw 0;const d=new Uint8Array(await r.arrayBuffer());if(d.length!==n)throw 0;return d}});
 // the list at the end of a ZIP says where every file is, so many can be read at once
 async function zipList(src){
@@ -97,28 +102,32 @@ async function zipList(src){
     p+=46+nl+xl+cl;if(name.endsWith('/')||JUNK.test(name)||/(^|\/)(DICOMDIR|\._[^/]*)$|__MACOSX\//.test(name)||us<140)continue;if(fl&1)throw{code:'password'};
     L.push({size:cs,zip:m===8,full:us,bad:m!==0&&m!==8,get:async()=>{const h=await src.read(of,Math.min(30+nl+xl+64+cs,src.size-of)),g=new DataView(h.buffer,h.byteOffset),o=30+g.getUint16(26,true)+g.getUint16(28,true);return o+cs<=h.length?h.slice(o,o+cs):src.read(of+o,cs)}})}
   return L}
-window.openScan=async(url,name,size,low,files,lead)=>{
-  const want=files&&study;study='';const me=begin(name),file=picked;picked=null;restore=project;project=null;
+window.openScan=async(url,name,size,low,files,lead,again)=>{
+  const want=again?again.want:files&&study;study='';const me=begin(name),file=again?again.file:picked,safe=!!again,level=again?again.level:0;picked=null;restore=again?again.restore:project;project=null;
+  // if nothing moves for a while, start over one file at a time; if that stops too, say where
+  let room=0;const keepBack=restore,tap=t=>{beat=performance.now();if(t)where=['fast ','safe ','inline '][level]+t};tap('start');clearInterval(watch);
+  watch=setInterval(()=>{if(me!==job||document.body.dataset.s!=='load'){clearInterval(watch);return}if(document.hidden){beat=performance.now();return}
+    if(performance.now()-beat>[12000,20000,60000][level]+room/2e3){clearInterval(watch);console.warn('stalled',where);if(level>1)fail('stuck');else openScan(url,name,size,low,files,lead,{want,file,restore:keepBack,level:level+1})}},1000);
   const mem=navigator.deviceMemory||4,budget=low?9e7:mem>=8?4.2e8:mem>=4?2.6e8:1.4e8,live=()=>me===job;
-  const hire=async()=>{const w=await startWorker();if(!live()){w.terminate();throw 0}crew.push(w);w.onerror=()=>live()&&fail('memory');w.wait=null;
-    w.onmessage=e=>{const m=e.data;if(!live())return;if(m.t==='ack'||m.t==='part'){const f=w.wait;w.wait=null;f&&f(m)}else if(m.t==='count'){if(w.solo)$('#l-st').textContent=m.count+' slices'}else if(m.t==='building'){$('#l-st').textContent='Building 3D view';pct(.95)}else if(m.t==='error'){console.warn('scan',m.code,m.detail);fail(m.code)}else if(m.t==='done')show(me,m.series)};
+  const hire=async()=>{const w=await startWorker(level>1);if(!live()){w.terminate();throw 0}crew.push(w);w.onerror=()=>live()&&fail('memory');w.wait=null;
+    w.onmessage=e=>{const m=e.data;if(!live())return;tap();if(m.t==='ack'||m.t==='part'){const f=w.wait;w.wait=null;f&&f(m)}else if(m.t==='count'){if(w.solo)$('#l-st').textContent=m.count+' slices'}else if(m.t==='building'){tap('building');room=3e7;$('#l-st').textContent='Building 3D view';pct(.95)}else if(m.t==='error'){console.warn('scan',m.code,m.detail);fail(m.code)}else if(m.t==='done')show(me,m.series)};
     w.ask=(m,t)=>new Promise(r=>{w.wait=r;w.postMessage(m,t||[])});w.postMessage({t:'start',study:want||'',lead:!!lead,budget});return w};
   try{
     let list=null,src=null;
-    if(files)list=files.map(f=>({size:f.size||0,get:async()=>new Uint8Array(await f.arrayBuffer())}));
-    else{src=file?fromBlob(file):size>0?fromApp(url,size):null;
+    if(files)list=files.map(f=>({size:f.size||0,get:async()=>new Uint8Array(safe&&f instanceof Blob?await viaUrl(f):await f.arrayBuffer())}));
+    else{src=file?fromBlob(file,safe):size>0?fromApp(url,size):null;
       if(src)try{const h=await src.read(0,Math.min(4,src.size));if(h[0]===0x52&&h[1]===0x61&&h[2]===0x72||h[0]===0x37&&h[1]===0x7a){fail('rar');return}
         if(h[0]===0x50&&h[1]===0x4b)list=await zipList(src);else if(file)list=[{size:src.size,get:()=>src.read(0,src.size)}]}catch(e){if(e&&e.code){fail(e.code);return}list=null}}
     if(!live())return;
     if(list&&!list.length){fail('nodicom');return}
     if(list){
-      const cores=navigator.hardwareConcurrency||4,few=list.length<12,most=few?1:clamp(cores-1,2,6);let bad=0,done=0,held=0,got=0;const n=list.length,free=[],lineup=[],mems=new Map();
+      const cores=navigator.hardwareConcurrency||4,few=list.length<12,most=few||safe?1:clamp(cores-1,2,4);room=Math.max(...list.map(x=>x.full||x.size||0));let bad=0,done=0,held=0,got=0;const n=list.length,free=[],lineup=[],mems=new Map();
       const give=w=>{const f=lineup.shift();f?f(w):free.push(w)},take=()=>free.length?Promise.resolve(free.pop()):new Promise(r=>lineup.push(r));
-      const first=await hire();if(!live())return;
+      tap('worker');const first=await hire();if(!live())return;tap('first file');$('#l-st').textContent=`0 of ${n} files`;
       const one=async(x,w0)=>{let d=null;try{if(x.bad)throw 0;d=await x.get()}catch(e){bad++}if(!live())throw 0;
         if(d){const w=w0||await take();if(!live())throw 0;const r=await w.ask({t:'file',d,zip:x.zip,size:x.full},[d.buffer]);if(!w0)give(w);got+=r.n;held+=r.mem-(mems.get(w)||0);mems.set(w,r.mem);if(held>budget&&!w0){held=0;mems.clear();for(const q of crew)q.postMessage({t:'compact'})}
           x.seen=r.seen}
-        done++;pct(done/n*.92);$('#l-st').textContent=got+' slices'};
+        done++;tap(`file ${done} of ${n}`);pct(done/n*.92);$('#l-st').textContent=`${done} of ${n} files`};
       // the first file tells whose scan it is and how large the whole will be
       const at=lead?0:n>>1;await one(list[at],first);let s=list[at].seen;const rest=list.filter((_,i)=>i!==at);
       if(lead&&s)first.postMessage({t:'study',study:s.study});
@@ -126,16 +135,16 @@ window.openScan=async(url,name,size,low,files,lead)=>{
       if(lead&&s)for(const w of crewed)w.postMessage({t:'study',study:s.study});
       if(s&&s.frames===1&&n>8){let b=1;while(s.rows*s.cols*2*n/(b*b)>budget&&b<8)b*=2;if(b>1)for(const w of crewed)w.postMessage({t:'bin',bin:b,rows:s.rows,cols:s.cols})}
       for(const w of crewed)give(w);
-      const avg=rest.reduce((t,x)=>t+x.size,0)/(rest.length||1),par=Math.min(rest.length,few?1:avg>2e7?2:Math.max(8,most*2));let next=0;
+      const avg=rest.reduce((t,x)=>t+x.size,0)/(rest.length||1),par=Math.min(rest.length,few||safe?1:avg>2e7?2:6);let next=0;
       await Promise.all(Array.from({length:par},async()=>{while(next<rest.length)await one(rest[next++])}));if(!live())return;
       if(bad===n){fail('read');return}
-      const parts=[];for(const w of crewed)parts.push((await w.ask({t:'part'})).p);if(!live())return;
+      tap('joining');const parts=[];for(const w of crewed)parts.push((await w.ask({t:'part'})).p);if(!live())return;
       for(const w of crewed)if(w!==first)w.terminate();crew=[first];const tr=[];for(const p of parts)for(const x of p.series)for(const q of x.slices)tr.push(q.d.buffer);
       first.postMessage({t:'merge',parts,err:bad?'partial':null},tr);return;
     }
     // no random access: read the file from start to end
     const w=await hire();w.solo=true;const send=(d,last)=>w.ask({t:'chunk',d,last},[d.buffer]);
-    const r=await fetch(url);if(!r.ok)throw 0;const rd=r.body.getReader();let got=0,parts=[],pn=0;
+    tap('stream');const u2=file?URL.createObjectURL(file):url,r=await fetch(u2);if(!r.ok)throw 0;const rd=r.body.getReader();let got=0,parts=[],pn=0;
     const flush=async()=>{const b=new Uint8Array(pn);let o=0;for(const p of parts){b.set(p,o);o+=p.length}parts=[];pn=0;await send(b,false)};
     for(;;){const{done,value}=await rd.read();if(!live())return;if(done)break;got+=value.length;parts.push(value);pn+=value.length;if(pn>1<<20)await flush();if(!live())return;if(size>0)pct(Math.min(1,got/size)*.92)}
     if(!got)throw 0;if(pn)await flush();w.ask({t:'chunk',d:new Uint8Array(0),last:true});
@@ -428,7 +437,7 @@ for(const f of[$('#file'),$('#file2'),$('#dir'),$('#dir2')]){
   if(N){f.parentNode.onclick=()=>f.id==='dir2'?N.siblings(true):(study='',folder?N.pickFolder():N.pick());f.remove();continue}
   // a file window takes the focus away; if it does not, this host has no file access
   f.onclick=()=>{if(f.id!=='dir2')study='';let left=false;const a=()=>{left=true};addEventListener('blur',a,{once:true});document.addEventListener('visibilitychange',a,{once:true});setTimeout(()=>{if(!left&&!busy&&document.hasFocus()&&document.body.dataset.s==='home')$('#hint').hidden=false},2500)};
-  f.onchange=e=>{$('#hint').hidden=true;const a=[...e.target.files].filter(x=>!JUNK.test(x.name)),x=a[0];if(a.length>1)openScan('',a.length+' files',0,false,a);else if(x){picked=x;openScan(URL.createObjectURL(x),x.name,x.size,false)}e.target.value=''};
+  f.onchange=e=>{$('#hint').hidden=true;const a=[...e.target.files].filter(x=>!JUNK.test(x.name)),x=a[0];if(a.length>1)openScan('',a.length+' files',0,false,a);else if(x){picked=x;openScan('',x.name,x.size,false)}e.target.value=''};
 }
 $('#home').onclick=()=>{screen('home')};
 let calm3=0;new ResizeObserver(()=>{closeList();if(S){paint('ax','co','sa');clearTimeout(calm3);calm3=setTimeout(()=>paint('d3'),90)}}).observe(grid);
