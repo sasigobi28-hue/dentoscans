@@ -27,12 +27,12 @@ function place(e){let x=0,y=0,q=e;while(q&&q.id!=='s-view'){x+=q.offsetLeft;y+=q
 let picked=null,project=null,restore=null,open_=null,notes='',dbp=null;
 const db=()=>dbp=dbp||new Promise((ok,no)=>{const r=indexedDB.open('dentoscans',1);r.onupgradeneeded=()=>{r.result.createObjectStore('meta',{keyPath:'id'});r.result.createObjectStore('data')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=async(st,mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction(st,mode),q=f(t);t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error||new Error('storage'))})};
-const state=()=>({meas:meas.filter(q=>q!==mq),notes,cur:[...cur],used:Date.now()});
+const state=()=>({print:S&&S.print||null,meas:meas.filter(q=>q!==mq),notes,cur:[...cur],used:Date.now()});
 async function autosave(){
   open_=null;notes='';const me=S,set=all,back=restore;restore=null;const id=[S.study,S.read.slices,S.meta.id,S.meta.name].join('|'),run=saving={stop:false};
   try{
     const old=back||await tx('meta','readonly',t=>t.objectStore('meta').get(id));if(S!==me)return;
-    if(old){open_=old;notes=old.notes||'';if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();if(old.v===2)return}
+    if(old){open_=old;notes=old.notes||'';S.print=old.print||null;if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();if(old.v===2)return}
     if(!opt.save||!$('#one').hidden)return;
     await new Promise(r=>setTimeout(r,1200));if(run.stop||S!==me)return; // let the first picture settle
     const v=S.three?'d3':'ax',c=viewShot(v,360,240),thumb=c.toDataURL('image/jpeg',.8);paint(v);
@@ -82,11 +82,14 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
-const VER='1.6';let saving=null,watch=0,beat=0;
+const VER='1.7';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
 function begin(name){$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
-function show(me,series){clearInterval(watch);step(null);gentle=false;pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);autosave();if(N)N.loaded()},200)}
-let crew=[];
+let clock={};const lap=k=>{const t=performance.now();clock[k]=(t-clock.at)/1000;clock.at=t};
+function show(me,series){clearInterval(watch);if(clock.on){lap('build');clock.on=false;for(const s of series)s.read.time={find:clock.find||0,read:clock.read||0,build:clock.build}}for(const w of warm)w.then(x=>x.terminate());warm=[];step(null);gentle=false;pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);autosave();if(N)N.loaded()},200)}
+let crew=[],warm=[];
+const poolSize=()=>clamp((navigator.hardwareConcurrency||4)-1,2,4);
+function warmUp(){if(gentle||warm.length)return;for(let i=0;i<poolSize();i++)warm.push(startWorker())}
 // where the bytes come from: a chosen file, or the Android app
 const viaUrl=async b=>{const u=URL.createObjectURL(b);try{return await(await fetch(u)).arrayBuffer()}finally{URL.revokeObjectURL(u)}};
 const fromBlob=(b,safe)=>({size:b.size,read:async(o,n)=>new Uint8Array(await(safe?viaUrl(b.slice(o,o+n)):b.slice(o,o+n).arrayBuffer()))});
@@ -112,16 +115,17 @@ async function fromFolder(){
   const me=begin(h.name);$('#l-st').textContent='Finding files';$('#bar').classList.add('wait');const t0=performance.now();const L=[];
   const walk=async(d,n)=>{for await(const x of d.values()){if(me!==job)return;if(x.kind==='directory'){if(n<6)await walk(x,n+1)}else if(!JUNK.test(x.name)&&!/^(DICOMDIR$|\.)/i.test(x.name)){L.push({name:x.name,size:0,arrayBuffer:async()=>(await x.getFile()).arrayBuffer()});if(L.length%20===0)$('#l-st').textContent=L.length+' files found'}}};
   try{await walk(h,0)}catch(e){console.warn('folder',e);if(me===job&&!L.length){where='folder '+(e&&e.name);fail('read');return true}}
-  $('#bar').classList.remove('wait');if(me!==job)return true;where=`folder ${L.length} files, ${((performance.now()-t0)/1000).toFixed(1)} s`;if(!L.length){fail('nodicom');return true}
+  $('#bar').classList.remove('wait');if(me!==job)return true;clock={find:(performance.now()-t0)/1000,found:true};where=`folder ${L.length} files, ${((performance.now()-t0)/1000).toFixed(1)} s`;if(!L.length){fail('nodicom');return true}
   if(L.length===1){try{picked=new File([await L[0].arrayBuffer()],L[0].name)}catch(e){fail('read');return true}openScan('',L[0].name,picked.size,false)}else openScan('',h.name,0,false,L);return true}
 window.openScan=async(url,name,size,low,files,lead,again)=>{
   const want=again?again.want:files&&study;study='';const me=begin(name),file=again?again.file:picked,level=again?again.level:gentle?1:0,safe=level>0;picked=null;restore=again?again.restore:project;project=null;
   // if nothing moves for a while, start over one file at a time; if that stops too, say where
+  if(!again){if(clock.found){clock.found=false}else clock={};clock.at=performance.now();clock.on=true}
   let room=0;const keepBack=restore,tap=t=>{beat=performance.now();if(t){where=['fast ','safe ','inline '][level]+t;step(where)}};tap('start');clearInterval(watch);
   watch=setInterval(()=>{if(me!==job||document.body.dataset.s!=='load'){clearInterval(watch);return}if(document.hidden){beat=performance.now();return}
     if(performance.now()-beat>[12000,20000,60000][level]+room/2e3){clearInterval(watch);console.warn('stalled',where);if(level>1)fail('stuck');else openScan(url,name,size,low,files,lead,{want,file,restore:keepBack,level:level+1})}},1000);
   const mem=navigator.deviceMemory||4,budget=low?9e7:gentle?1.3e8:mem>=8?4.2e8:mem>=4?2.6e8:1.4e8,live=()=>me===job;
-  const hire=async()=>{const w=await startWorker(level>1);if(!live()){w.terminate();throw 0}crew.push(w);w.onerror=()=>live()&&fail('memory');w.wait=null;
+  const hire=async()=>{const w=await(level<1&&warm.length?warm.pop():startWorker(level>1));if(!live()){w.terminate();throw 0}crew.push(w);w.onerror=()=>live()&&fail('memory');w.wait=null;
     w.onmessage=e=>{const m=e.data;if(!live())return;tap();if(m.t==='ack'||m.t==='part'){const f=w.wait;w.wait=null;f&&f(m)}else if(m.t==='count'){if(w.solo)$('#l-st').textContent=m.count+' slices'}else if(m.t==='building'){tap('building');room=3e7;$('#l-st').textContent='Building 3D view';pct(.95)}else if(m.t==='error'){console.warn('scan',m.code,m.detail);fail(m.code)}else if(m.t==='done')show(me,m.series)};
     w.ask=(m,t)=>new Promise(r=>{w.wait=r;w.postMessage(m,t||[])});w.postMessage({t:'start',study:want||'',lead:!!lead,budget});return w};
   try{
@@ -133,25 +137,23 @@ window.openScan=async(url,name,size,low,files,lead,again)=>{
     if(!live())return;
     if(list&&!list.length){fail('nodicom');return}
     if(list){
-      const cores=navigator.hardwareConcurrency||4,few=list.length<12,most=few||safe?1:clamp(cores-1,2,4);room=Math.max(...list.map(x=>x.full||x.size||0));let bad=0,done=0,held=0,got=0;const n=list.length,free=[],lineup=[],mems=new Map();
+      const few=list.length<12,most=few||safe?1:poolSize();room=Math.max(...list.map(x=>x.full||x.size||0));let bad=0,done=0,held=0,got=0;const n=list.length,free=[],lineup=[],mems=new Map();
       const give=w=>{const f=lineup.shift();f?f(w):free.push(w)},take=()=>free.length?Promise.resolve(free.pop()):new Promise(r=>lineup.push(r));
-      tap('worker');const first=await hire();if(!live())return;tap('first file');$('#l-st').textContent=`0 of ${n} files`;
-      const one=async(x,w0)=>{let d=null;try{if(x.bad)throw 0;d=await x.get()}catch(e){bad++}if(!live())throw 0;
-        if(d){const w=w0||await take();if(!live())throw 0;const r=await w.ask({t:'file',d,zip:x.zip,size:x.full},[d.buffer]);if(!w0)give(w);got+=r.n;held+=r.mem-(mems.get(w)||0);mems.set(w,r.mem);if(held>budget&&!w0){held=0;mems.clear();for(const q of crew)q.postMessage({t:'compact'})}
-          x.seen=r.seen}
+      tap('worker');$('#l-st').textContent=`0 of ${n} files`;const crewed=[];let only=null,bin=0,weight=list.reduce((t,x)=>Math.max(t,x.full||x.size),0),ready=null;const opened=new Promise(r=>ready=r);
+      const greet=w=>{crewed.push(w);if(only)w.postMessage({t:'study',study:only});if(bin)w.postMessage(bin);give(w)};
+      // the first picture tells how large the whole will be, and for a tapped slice whose scan it is
+      const learn=s=>{if(!s||ready.done)return;ready.done=true;if(lead){only=s.study;for(const w of crewed)w.postMessage({t:'study',study:only})}
+        if(s.frames===1&&n>8){let b=1;while(s.rows*s.cols*2*n/(b*b)>budget&&b<8)b*=2;if(b>1){bin={t:'bin',bin:b,rows:s.rows,cols:s.cols};for(const w of crewed)w.postMessage(bin)}}ready()};
+      const one=async x=>{let d=null;try{if(x.bad)throw 0;d=await x.get();weight=Math.max(weight,d.length)}catch(e){bad++}if(!live())throw 0;
+        if(d){const w=await take();if(!live())throw 0;const r=await w.ask({t:'file',d,zip:x.zip,size:x.full},[d.buffer]);give(w);got+=r.n;held+=r.mem-(mems.get(w)||0);mems.set(w,r.mem);learn(r.seen);if(held>budget){held=0;mems.clear();for(const q of crewed)q.postMessage({t:'compact'})}}
         done++;tap(`file ${done} of ${n}`);pct(done/n*.92);$('#l-st').textContent=`${done} of ${n} files`};
-      // the first file tells whose scan it is and how large the whole will be
-      const at=lead?0:n>>1;await one(list[at],first);let s=list[at].seen;const rest=list.filter((_,i)=>i!==at);
-      if(lead&&s)first.postMessage({t:'study',study:s.study});
-      const crewed=[first];if(most>1)for(const w of await Promise.all(Array.from({length:most-1},hire)))crewed.push(w);if(!live())return;
-      if(lead&&s)for(const w of crewed)w.postMessage({t:'study',study:s.study});
-      if(s&&s.frames===1&&n>8){let b=1;while(s.rows*s.cols*2*n/(b*b)>budget&&b<8)b*=2;if(b>1)for(const w of crewed)w.postMessage({t:'bin',bin:b,rows:s.rows,cols:s.cols})}
-      for(const w of crewed)give(w);
-      const avg=rest.reduce((t,x)=>t+x.size,0)/(rest.length||1),par=Math.min(rest.length,few||safe?1:avg>2e7?2:6);let next=0;
-      await Promise.all(Array.from({length:par},async()=>{while(next<rest.length)await one(rest[next++])}));if(!live())return;
+      const staff=Array.from({length:most},()=>hire().then(greet));await Promise.race(staff);if(!live())return;
+      const par=few||safe?1:16,m=lead?0:n>>1,rest=list.filter((_,i)=>i!==m);let next=0;
+      const main=one(list[m]).then(()=>{if(!ready.done)ready()});if(lead||par===1)await main; // a tapped slice names the scan before others are read
+      await Promise.all([main,...Array.from({length:Math.min(par,rest.length)},async(_,i)=>{if(i>3)await opened;if(i>=clamp(Math.floor(6e7/(weight||1)),2,16))return;while(next<rest.length)await one(rest[next++])})]);await Promise.all(staff);if(!live())return;
       if(bad===n){fail('read');return}
-      tap('joining');const parts=[];for(const w of crewed)parts.push((await w.ask({t:'part'})).p);if(!live())return;
-      for(const w of crewed)if(w!==first)w.terminate();crew=[first];const tr=[];for(const p of parts)for(const x of p.series)for(const q of x.slices)tr.push(q.d.buffer);
+      tap('joining');lap('read');const parts=[];for(const w of crewed)parts.push((await w.ask({t:'part'})).p);if(!live())return;
+      const first=crewed[0];for(const w of crewed)if(w!==first)w.terminate();crew=[first];const tr=[];for(const p of parts)for(const x of p.series)for(const q of x.slices)tr.push(q.d.buffer);
       first.postMessage({t:'merge',parts,err:bad?'partial':null},tr);return;
     }
     // no random access: read the file from start to end
@@ -185,7 +187,7 @@ function resetView(){inv=false;for(const k in PL)view[k]={z:1,x:0,y:0,slab:0,ip:
 function person(){const m=S.meta;let a='';const g=/^0*(\d+)([YMWD])$/.exec(m.age);if(g)a=g[1]+g[2];
   else if(/^\d{8}$/.test(m.born)&&/^\d{8}$/.test(m.date)){const y=Math.floor((+m.date-+m.born)/10000);if(y>0&&y<130)a=y+'Y'}
   return[a,/^[MFO]$/.test(m.sex)?m.sex:''].filter(Boolean).join(' / ')}
-let focus=false,opt={lines:true,let:true,name:true,save:true};try{opt=Object.assign(opt,JSON.parse(localStorage.getItem('dento')||'{}'))}catch(e){}
+let focus=false,opt={lines:true,let:true,name:true,save:true,col:{}};try{opt=Object.assign(opt,JSON.parse(localStorage.getItem('dento')||'{}'))}catch(e){}
 function names(){const n=S.meta.name||'No name';$('#v-name').textContent=opt.name?n:'Patient';$('#v-sub').textContent=opt.name?S.who:'';pane.d3.querySelector('small').textContent=opt.name?[S.meta.name,S.who.replace(' / ',' ')].filter(Boolean).join(' '):''}
 function setMax(){if(!N)try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else{const p=document.documentElement.requestFullscreen();p&&p.then(()=>screen_.orientation.lock('landscape')).catch(()=>{});setBars(false)}}catch(e){setBars(false)}else setBars(false)}
 const toSlice=()=>{if(main==='d3'){main='ax';if(S.three&&big)big=true}};
@@ -199,35 +201,38 @@ function rail(k){pop(null);
 function menu(id,btn,items,relay){const L=$('#list');if(listOf===id)return closeList();pop(null);L.textContent='';
   for(const[t,on,f]of items){const b=document.createElement('button');b.textContent=t;b.setAttribute('role',relay?'menuitemradio':'menuitem');if(relay)b.setAttribute('aria-checked',on);b.onclick=()=>{closeList();f();if(relay)layout()};L.append(b)}
   L.hidden=false;listOf=id;const b=place(btn);L.style.maxHeight=VH()-16+'px';L.style.left=clamp(relay?b.right+6:b.right-196,8,VW()-204)+'px';L.style.top=clamp(relay?b.top:b.bottom+8,8,Math.max(8,VH()-L.offsetHeight-8))+'px'}
-const views=()=>S.three?['ax','co','sa','d3']:['ax'],vname=k=>k==='d3'?'3D':S.three?PL[k].n:'Image';
-function downloads(){menu('down',$('#down'),[...(S.three?[['All four in one picture',0,allViews],['Four separate pictures',0,async()=>{for(const k of views()){await full(k,true);await new Promise(r=>setTimeout(r,350))}toast('4 pictures saved')}]]:[]),...views().map(k=>[vname(k)+' picture',0,()=>full(k)]),['Report PDF',0,()=>rail('rep')]])}
-// one view at full size, whatever its size on the screen
-async function full(k,quiet){const w=1600,h=1200,o=document.createElement('canvas');o.width=w;o.height=h+FOOT;const c=o.getContext('2d');c.fillStyle='#06383e';c.fillRect(0,0,w,h+FOOT);c.drawImage(viewShot(k,w,h),0,0,w,h);await strip(c,w,h+FOOT,vname(k));paint(k);await saveFile(await new Promise(f=>o.toBlob(f,'image/jpeg',.93)),`Dentoscans-${vname(k)}-Full.jpg`,quiet?'':'Picture saved')}
-// the centre's name on every picture: details at the left, logo, name, tagline and phone at the bottom right
 let mark=null;async function loadMark(){if(mark)return;await document.fonts.ready;const g=$('#s-load .logo').cloneNode(true);g.removeAttribute('class');for(const[k,v]of[['xmlns','http://www.w3.org/2000/svg'],['width','274'],['height','300'],['fill','#d9eeec']])g.setAttribute(k,v);const i=new Image();i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(g.outerHTML);try{await i.decode();mark=i}catch(e){}}
-const FOOT=128;
-async function strip(c,w,h,t){await loadMark();const y=h-FOOT,W=(f,x)=>{c.font=f;return c.measureText(x).width};
-  c.fillStyle='#06383e';c.fillRect(0,y,w,FOOT);c.textBaseline='alphabetic';const N1='THE DENTOSCANS GOBI',N2='See Well.. Treat Better..!',N3='99401 70888',f1='33px W,serif',f2='21px Dento,sans-serif',f3='650 25px Dento,sans-serif',bw=Math.max(W(f1,N1),W(f2,N2),W(f3,N3)),x=w-26-bw;
-  c.textAlign='left';c.fillStyle='#eaf7f5';c.font=f1;c.fillText(N1,x,y+45);c.fillStyle='#a9d4d1';c.font=f2;c.fillText(N2,x,y+74);c.fillStyle='#eaf7f5';c.font=f3;c.fillText(N3,x,y+107);if(mark)c.drawImage(mark,x-104,y+15,89,98);
-  const room=x-150;c.fillStyle='#eaf7f5';let n=opt.name&&S.meta.name||t||'';c.font='650 28px Dento,sans-serif';while(n.length>4&&c.measureText(n).width>room)n=n.slice(0,-2);c.fillText(n,24,y+48);c.fillStyle='#a9d4d1';c.font='22px Dento,sans-serif';c.fillText([n===t?'':t,opt.name&&S.who,S.when].filter(Boolean).join('   |   '),24,y+84)}
+// every picture and PDF carries the same details in the same places as the centre's own prints
+const info=()=>{const p=S.print||{},m=S.meta,v=(a,b)=>a==null?b||'':a;return{name:opt.name?v(p.name,[m.name,S.who.replace(' / ',' ')].filter(Boolean).join(' ')):'',id:v(p.id,m.id),date:v(p.date,S.when.replace(/\//g,'-'))}};
+function fit(c,t,x,y,max,px,al){c.textAlign=al;let f=px;do{c.font=`650 ${f}px Dento,sans-serif`;f*=.94}while(c.measureText(t).width>max&&f>px*.45);c.fillText(t,x,y)}
+const TOP=186,LOW=196,PAPER='#06383e',INK='#e9f7f5',SOFT='#a9d4d1';
+function head(c,W,k){const d=info();c.fillStyle=INK;c.textBaseline='alphabetic';fit(c,d.name,40*k,56*k,W*.4,31*k,'left');fit(c,d.id,W*.486,56*k,W*.2,31*k,'center');fit(c,d.date,W*.763,56*k,W*.24,31*k,'center');
+  c.textAlign='center';c.font=`${46*k}px W,serif`;c.fillText('The Dentoscans',W/2,120*k);c.fillStyle=SOFT;c.font=`500 ${24*k}px Dento,sans-serif`;c.fillText('See Well.. Treat Better..!',W/2,157*k)}
+// the logo stands beside the centre's name, the two together in the middle
+function foot(c,W,y,k){const a='The Dentoscans - Maxillofacial Imaging Center',b='Gobichettipalayam - 9940170888';c.textBaseline='alphabetic';c.font=`650 ${33*k}px Dento,sans-serif`;const w=c.measureText(a).width,l=mark?100*k:0,g=mark?26*k:0,x=(W-w-l-g)/2,m=x+l+g+w/2;if(mark)c.drawImage(mark,x,y+31*k,l,l*300/274);c.fillStyle=INK;c.textAlign='center';c.fillText(a,m,y+79*k);c.fillText(b,m,y+124*k)}
+async function sheet(w,h,draw,angle){await loadMark();const k=w/1600,W=Math.round(w+80*k),o=document.createElement('canvas'),t=Math.round(TOP*k);o.width=W;o.height=t+h+Math.round(LOW*k);const c=o.getContext('2d');c.fillStyle=PAPER;c.fillRect(0,0,o.width,o.height);await draw(c,Math.round(40*k),t);head(c,W,k);c.fillStyle=INK;fit(c,angle,40*k,t+h+42*k,W*.4,31*k,'left');foot(c,W,t+h+20*k,k);return new Promise(f=>o.toBlob(f,'image/jpeg',.93))}
+const views=()=>S.three?['ax','co','sa','d3']:['ax'],vname=k=>k==='d3'?'3D':S.three?PL[k].n:{PX:'OPG',DX:'X-ray',CR:'X-ray',IO:'Intraoral'}[S.mod]||'Image',vlabel=(c,k,x,y,px)=>{if(!S.three)return;c.textAlign='left';c.fillStyle=k==='d3'?'#8fb4ff':PL[k].c;c.font=`650 ${px}px Dento,sans-serif`;c.fillText(vname(k),x+px*.6,y+px*1.4)};
+function downloads(){menu('down',$('#down'),[...(S.three?[['All four in one picture',0,allViews],['Four separate pictures',0,async()=>{for(const k of views()){await full(k,true);await new Promise(r=>setTimeout(r,350))}toast('4 pictures saved')}]]:[]),...views().map(k=>[vname(k)+' picture',0,()=>full(k)]),['Report PDF',0,()=>rail('rep')],['Edit name, ID, date',0,details]])}
+function details(){const d=info();$('#d-name').value=opt.name?d.name:'';$('#d-id').value=d.id;$('#d-date').value=d.date;$('#det').showModal()}
+// one view at full size, whatever its size on the screen
+async function full(k,quiet){const w=1600,h=S.three?1200:clamp(Math.round(w*S.cd[1]*S.cs[1]/(S.cd[0]*S.cs[0])),500,2200),b=await sheet(w,h,(c,x,y)=>{c.drawImage(viewShot(k,w,h),x,y,w,h)},vname(k));paint(k);await saveFile(b,`Dentoscans-${vname(k)}-Full.jpg`,quiet?'':'Picture saved')}
 // one large picture of the four views, each drawn at full size
-async function allViews(){const w=960,h=720,g=10,o=document.createElement('canvas');o.width=2*w+3*g;o.height=2*h+3*g+FOOT;const c=o.getContext('2d');c.fillStyle='#06383e';c.fillRect(0,0,o.width,o.height);
-  ['ax','d3','co','sa'].forEach((k,i)=>{const x=g+(i%2)*(w+g),y=g+(i>>1)*(h+g);c.drawImage(viewShot(k,w,h),x,y,w,h);c.fillStyle=k==='d3'?'#8fb4ff':PL[k].c;c.font='650 28px Dento,sans-serif';c.textAlign='left';c.fillText(k==='d3'?'3D':PL[k].n,x+18,y+42)});
-  await strip(c,o.width,o.height,'');
-  paint('d3','ax','co','sa');await saveFile(await new Promise(f=>o.toBlob(f,'image/jpeg',.92)),'Dentoscans-Four-Views.jpg','Picture saved')}
+async function allViews(){const w=960,h=720,g=10,b=await sheet(2*w+g,2*h+g,(c,x0,y0)=>{['ax','d3','co','sa'].forEach((k,i)=>{const x=x0+(i%2)*(w+g),y=y0+(i>>1)*(h+g);c.drawImage(viewShot(k,w,h),x,y,w,h);vlabel(c,k,x,y,30)})},'Four views');paint('d3','ax','co','sa');await saveFile(b,'Dentoscans-Four-Views.jpg','Picture saved')}
 function railMark(){const on=S&&(tool==='len'&&main!=='d3'?'len':tool==='wl'&&main!=='d3'?'wl':big&&main==='d3'&&S.three?'d3':big&&S.three?'views':focus?'views':'');document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===on));$('#lay').setAttribute('aria-pressed',focus&&!big)}
 function layout(){
   $('#grid').classList.toggle('focus',focus);
   for(const k in pane)pane[k].classList.toggle('main',k===main);$('#grid').classList.toggle('big',big);
   const is3=main==='d3';$('#c3').hidden=!is3;$('#c2').hidden=is3;
   if(!is3){const p=PL[main];const r=$('#sl');r.max=S.cd[p.s]-1;r.value=slVal(p);r.style.setProperty('--c',p.c);r.disabled=S.cd[p.s]<2;$('#slrow').hidden=S.cd[p.s]<2}
-  for(const t of['len','area'])$(`[data-t=${t}]`).hidden=!S.spacing||!S.three;for(const q of['[data-t=arrow]','[data-t=text]','[data-t=nerve]','#undo'])$(q).hidden=!S.three;pop(null);if((tool==='wl'||tool==='nerve')&&!is3)pop(tool);marks();railMark();if(N)$('#onet').textContent='Tap the button, then tap “Use this folder”. Next time it opens by itself.';if(S.three)for(const k in PL)chips(k);
+  for(const t of['len','area'])$(`[data-t=${t}]`).hidden=!S.spacing||!S.three;for(const q of['[data-t=arrow]','[data-t=text]','[data-t=nerve]','#undo'])$(q).hidden=!S.three;const was=popped;pop(null);if(!is3&&S.three)pop(tool==='wl'||tool==='nerve'?tool:PEN.includes(tool)&&was==='col'?'col':null);else if(tool==='wl'&&!is3)pop('wl');marks();railMark();if(N)$('#onet').textContent='Tap the button, then tap “Use this folder”. Next time it opens by itself.';if(S.three)for(const k in PL)chips(k);
   document.querySelectorAll('#c3 [data-m]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===mode3));
   requestAnimationFrame(()=>paint('d3','ax','co','sa'));
 }
 const slVal=p=>cur[p.s];
+const INKS=[['White','#ffffff'],['Yellow','#ffe14d'],['Orange','#ff9a3c'],['Red','#ff5a5a'],['Pink','#ff7be0'],['Green','#4df08a'],['Aqua','#45e6f0'],['Blue','#7db2ff']],PEN=['len','arrow','text','area'],inkOf=t=>opt.col[t]||'#ffffff';
+function inks(){document.querySelectorAll('.inks button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===inkOf(tool)))}
 let popped=null,nerve=null;
-function pop(k){popped=k;closeList();for(const n of['wl','views','nerve'])$('#pop-'+n).hidden=n!==k}
+function pop(k){popped=k;closeList();for(const n of['wl','views','nerve','col'])$('#pop-'+n).hidden=n!==k}
 function marks(){const P=(q,f)=>document.querySelectorAll(q).forEach(b=>b.setAttribute('aria-pressed',f(b)));P('#lines',()=>lines)}
 // per-view menus: slice thickness, and how many slices to show side by side
 const fine=k=>S.cs[PL[k].s],thick=(k,v)=>v?v.toFixed(1)+' mm':S.spacing?Math.round(fine(k)*1000)+' µm':'1 slice',SPL={1:[1,1],2:[2,1],4:[2,2],9:[3,3]};
@@ -244,7 +249,7 @@ function openList(k,what,btn){
   L.style.left=clamp(b.left,8,VW()-204)+'px';L.style.top=clamp(b.top-h-4,8,VH()-h-8)+'px';const on=L.querySelector(':scope>[aria-checked=true]');if(on)L.scrollTop=on.offsetTop-h/2;
 }
 function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
-function setTool(t){tool=t;document.querySelectorAll('#tools [data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));pop(t==='wl'||t==='nerve'?t:null);if(t!=='nerve')nerve=null;railMark()}
+function setTool(t){tool=t;document.querySelectorAll('#tools [data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));pop(t==='wl'||t==='nerve'?t:PEN.includes(t)?'col':null);inks();if(t!=='nerve')nerve=null;railMark()}
 let calm=0;
 const fill=()=>document.querySelectorAll('input[type=range]').forEach(r=>r.style.setProperty('--p',(r.value-r.min)/((r.max-r.min)||1)*100+'%'));
 document.addEventListener('input',fill);
@@ -314,6 +319,8 @@ function draw2(k){
   const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#000';c.fillRect(0,0,b.width,b.height);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
   if(S.three&&view[k].split>1){tiles(k,c,b);return}
   c.drawImage(slice(k),g.x0,g.y0,g.W*g.su*g.s,g.H*g.sv*g.s);
+  // scale marks and machine name on saved pictures, as on the centre's prints
+  if(shot&&S.spacing&&view[k].split<2){const m=g.s,y=b.height-1;c.strokeStyle='#e8efee';c.lineWidth=.8;c.globalAlpha=.8;c.beginPath();for(let i=0;i*m<b.width;i++){if(i%10&&m<2.2)continue;const x=i*m+.5;c.moveTo(x,y);c.lineTo(x,y-(i%10?3:8))}c.stroke();c.globalAlpha=1;c.fillStyle='#fff';c.font='650 11px Dento,sans-serif';c.textBaseline='alphabetic';c.textAlign='left';c.fillText('10 mm',10*m+4,y-10);if(S.meta.model){c.textAlign='right';c.fillText(S.meta.model,b.width-6,y-10)}}
   if(!S.three)return;
   const[X,Y]=toScr(g,cur[g.p.u],cur[g.p.v]),colOf=a=>PL[a===2?'ax':a===1?'co':'sa'].c,gap=12;c.lineWidth=1;c.globalAlpha=.7;
   if(opt.lines||shot){c.strokeStyle=colOf(g.p.u);c.beginPath();c.moveTo(X,0);c.lineTo(X,Y-gap);c.moveTo(X,Y+gap);c.lineTo(X,b.height);c.stroke();
@@ -323,15 +330,15 @@ function draw2(k){
   for(const q of meas)if(q.t==='nerve'){const P=q.pts.map(v=>[toScr(g,v[g.p.u],v[g.p.v]),Math.abs(v[g.p.s]-cur[g.p.s])*S.cs[g.p.s]]);c.lineCap='round';
     for(let i=0;i<P.length;i++){const near=d=>d<=1.5;if(i){c.globalAlpha=near(Math.min(P[i][1],P[i-1][1]))?.95:.3;c.strokeStyle='#ff8a3c';c.lineWidth=3;c.beginPath();c.moveTo(...P[i-1][0]);c.lineTo(...P[i][0]);c.stroke()}
       c.globalAlpha=near(P[i][1])?1:.3;c.fillStyle='#ff8a3c';c.beginPath();c.arc(...P[i][0],4,0,7);c.fill()}c.globalAlpha=1;c.lineCap='butt'}
-  const label=(t,x,y)=>{const tw=c.measureText(t).width+14,tx=clamp(x,tw/2+4,b.width-tw/2-4),ty=clamp(y,16,b.height-16);c.fillStyle='rgba(4,28,32,.88)';c.fillRect(tx-tw/2,ty-12,tw,24);c.fillStyle='#fff';c.fillText(t,tx,ty+1)};
+  const label=(t,x,y,col)=>{const tw=c.measureText(t).width+14,tx=clamp(x,tw/2+4,b.width-tw/2-4),ty=clamp(y,16,b.height-16);c.fillStyle='rgba(4,28,32,.88)';c.fillRect(tx-tw/2,ty-12,tw,24);c.fillStyle=col||'#fff';c.fillText(t,tx,ty+1)};
   for(const q of meas)if(q.k===k&&q.s===cur[g.p.s]){const a=toScr(g,...q.a),e=toScr(g,...q.b),du=Math.abs(q.a[0]-q.b[0])*g.su,dv=Math.abs(q.a[1]-q.b[1])*g.sv,up=Math.min(a[1],e[1])-20,mx=(a[0]+e[0])/2;
-    c.strokeStyle=c.fillStyle='#fff';c.lineWidth=2;
-    if(q.t==='text'){c.beginPath();c.arc(...a,3,0,7);c.fill();label(q.txt,a[0],a[1]-20);continue}
-    if(q.t==='area'){c.beginPath();c.ellipse(mx,(a[1]+e[1])/2,Math.abs(a[0]-e[0])/2,Math.abs(a[1]-e[1])/2,0,0,7);c.stroke();label(`${du.toFixed(1)} × ${dv.toFixed(1)} mm · grey ${q.m==null?'…':q.m}`,mx,up);continue}
+    const col=q.c||'#fff';c.strokeStyle=c.fillStyle=col;c.lineWidth=2;
+    if(q.t==='text'){c.beginPath();c.arc(...a,3,0,7);c.fill();label(q.txt,a[0],a[1]-20,col);continue}
+    if(q.t==='area'){c.beginPath();c.ellipse(mx,(a[1]+e[1])/2,Math.abs(a[0]-e[0])/2,Math.abs(a[1]-e[1])/2,0,0,7);c.stroke();label(`${du.toFixed(1)} × ${dv.toFixed(1)} mm · grey ${q.m==null?'…':q.m}`,mx,up,col);continue}
     c.beginPath();c.moveTo(...a);c.lineTo(...e);c.stroke();
     if(q.t==='arrow'){const t=Math.atan2(e[1]-a[1],e[0]-a[0]);c.beginPath();c.moveTo(...e);for(const d of[2.65,-2.65])c.lineTo(e[0]+14*Math.cos(t+d),e[1]+14*Math.sin(t+d));c.fill();continue}
     for(const r of[a,e]){c.beginPath();c.arc(r[0],r[1],4,0,7);c.fill()}
-    label(Math.hypot(du,dv).toFixed(1)+' mm',mx,up)}
+    label(Math.hypot(du,dv).toFixed(1)+' mm',mx,up,col)}
   pane[k].querySelector('small').textContent=(S.spacing?((cur[g.p.s]-(S.cd[g.p.s]-1)/2)*S.cs[g.p.s]).toFixed(1)+' mm':'')+(view[k].z!==1?` ×${view[k].z.toFixed(1)}`:'');
   if(k===main){const p=g.p;$('#slno').textContent=`${cur[p.s]+1} / ${S.cd[p.s]}`;$('#sl').value=slVal(p)}
 }
@@ -343,7 +350,7 @@ function two(){const[a,b]=[...pts.values()];return{d:Math.hypot(a[0]-b[0],a[1]-b
 function setCross(x,y){const g=geo(main),v=toVox(g,x,y);cur[g.p.u]=clamp(Math.round(v[0]),0,g.W-1);cur[g.p.v]=clamp(Math.round(v[1]),0,g.H-1);paintSlices();if(lines)paint('d3')}
 const toggle=k=>{main=k;big=!big;layout()};
 grid.addEventListener('click',e=>{const l=e.target.closest('[data-ls]');if(l){openList(l.closest('.pane').id.slice(2),l.dataset.ls,l);return}const b=e.target.closest('.ex,.cam,.dn');if(!b)return;const k=b.closest('.pane').id.slice(2);b.matches('.cam')?snap(k):b.matches('.dn')?full(k):toggle(k)});
-grid.addEventListener('pointerdown',e=>{if(!S||pts.size>1||e.target.closest('.pt,.ch'))return;closeList();if(popped&&popped!=='wl'&&popped!=='nerve')pop(null);const el=e.target.closest('.pane');if(!el)return;const k=el.id.slice(2);
+grid.addEventListener('pointerdown',e=>{if(!S||pts.size>1||e.target.closest('.pt,.ch'))return;closeList();if(popped&&!['wl','nerve'].includes(popped))pop(null);const el=e.target.closest('.pane');if(!el)return;const k=el.id.slice(2);
   if(!pts.size){moved=0;if(k!==main){main=k;layout();if(focus&&!big)return}}else if(k!==main)return;
   grid.setPointerCapture(e.pointerId);const p=loc(e);pts.set(e.pointerId,p);
   if(pts.size===2){last=two();if(mq){meas=meas.filter(q=>q!==mq);mq=null}return}
@@ -352,7 +359,7 @@ grid.addEventListener('pointerdown',e=>{if(!S||pts.size>1||e.target.closest('.pt
   if(view[main].split>1){const b=box(pane[main]),[nx,ny]=SPL[view[main].split],at=tileAt(main,Math.min(ny-1,p[1]/b.height*ny|0)*nx+Math.min(nx-1,p[0]/b.width*nx|0));if(tool!=='wl'&&at>=0&&at<S.cd[PL[main].s]){cur[PL[main].s]=at;paint('ax','co','sa','d3')}return}
   if(tool==='cross')setCross(...p);
   else if(tool==='nerve'){const g=geo(main),v=toVox(g,...p),q=[0,0,0];q[g.p.u]=clamp(v[0],0,g.W-1);q[g.p.v]=clamp(v[1],0,g.H-1);q[g.p.s]=cur[g.p.s];if(!nerve||!meas.includes(nerve))meas.push(nerve={t:'nerve',pts:[]});nerve.pts.push(q);paint('ax','co','sa','d3')}
-  else if(tool!=='wl'){const v=toVox(geo(main),...p);mq={t:tool,k:main,s:cur[PL[main].s],a:v,b:v,txt:'…'};meas.push(mq);paint(main)}});
+  else if(tool!=='wl'){const v=toVox(geo(main),...p);mq={t:tool,c:inkOf(tool),k:main,s:cur[PL[main].s],a:v,b:v,txt:'…'};meas.push(mq);paint(main)}});
 function zoomAt(f,x,y,dx,dy){const b=box(pane[main]);
   if(main==='d3'){const m=Math.min(b.width,b.height),z=clamp(gl.zoom*f,.5,8);gl.px+=dx/m/z;gl.py-=dy/m/z;gl.zoom=z;paint('d3')}
   else{const v=view[main],z=clamp(v.z*f,.7,12),r=z/v.z,cx=x-b.width/2,cy=y-b.height/2;v.x=cx-(cx-v.x)*r+dx;v.y=cy-(cy-v.y)*r+dy;v.z=z;paint(main)}}
@@ -372,7 +379,7 @@ const up=e=>{if(!pts.delete(e.pointerId))return;
     else if(q.t==='area')q.m=mean(q);
     paint(main)}};
 let noteQ=null;
-function askText(q){noteQ=q;$('#nt').value='';$('#note').showModal()}
+function askText(q){noteQ=q;$('#nt').value='';inks();$('#note').showModal()}
 $('#nf').onsubmit=e=>{e.preventDefault();const t=$('#nt').value.trim();if(noteQ){if(t)noteQ.txt=t;else meas=meas.filter(x=>x!==noteQ);noteQ=null}$('#note').close();paintSlices()};
 $('#note').onclose=()=>{if(noteQ){meas=meas.filter(x=>x!==noteQ);noteQ=null;paintSlices()}};$('#nx').onclick=()=>$('#note').close();
 grid.addEventListener('pointerup',up);grid.addEventListener('pointercancel',up);
@@ -385,15 +392,15 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{[gl.yaw,gl.pitch
 document.querySelectorAll('#tools [data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>preset(b.dataset.p));
 document.querySelectorAll('[data-pop]').forEach(b=>b.onclick=()=>pop(popped===b.dataset.pop?null:b.dataset.pop));
+// a colour is for the next marks of this tool, and for the one just drawn with it
+for(const box of document.querySelectorAll('.inks'))for(const[n,v]of INKS){const b=document.createElement('button');b.type='button';b.dataset.c=v;b.style.setProperty('--k',v);b.setAttribute('aria-label',n);b.onclick=()=>{opt.col={...opt.col,[tool]:v};try{localStorage.setItem('dento',JSON.stringify(opt))}catch(e){}const q=meas[meas.length-1];if(q&&q.t===tool)q.c=v;inks();paintSlices()};box.append(b)}
 $('#lines').onclick=()=>{lines=!lines;marks();paint('d3')};
 $('#undo').onclick=()=>{const q=meas[meas.length-1];if(q&&q.t==='nerve'&&q.pts.length>1)q.pts.pop();else meas.pop();paint('ax','co','sa','d3')};$('#nnew').onclick=()=>{nerve=null;toast('Tap to start a new line')};$('#nclr').onclick=()=>{meas=meas.filter(q=>q.t!=='nerve');nerve=null;paint('ax','co','sa','d3')};
 // save the picture of one view, with its marks
 let dl=null;if(!N&&window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{dl=d}).catch(()=>{});
 async function snap(k){
-  if(k==='d3')draw3(false);const cs=[...pane[k].querySelectorAll('canvas')],b=box(pane[k]),w=1200,h=Math.round(w*b.height/b.width),o=document.createElement('canvas');o.width=w;o.height=h+FOOT;
-  const c=o.getContext('2d');c.fillStyle='#000';c.fillRect(0,0,w,h);for(const x of cs)c.drawImage(x,0,0,w,h);await strip(c,w,h+FOOT,vname(k));
-  await saveFile(await new Promise(f=>o.toBlob(f,'image/jpeg',.93)),`Dentoscans-${vname(k)}.jpg`,'Picture saved');
-}
+  if(k==='d3')draw3(false);const cs=[...pane[k].querySelectorAll('canvas')],b=box(pane[k]),w=1600,h=Math.round(w*b.height/b.width);
+  await saveFile(await sheet(w,h,(c,x,y)=>{for(const q of cs)c.drawImage(q,x,y,w,h)},vname(k)),`Dentoscans-${vname(k)}.jpg`,'Picture saved')}
 async function saveFile(blob,name,done){
   if(N){const f=new FileReader();f.onload=()=>N.save(name,f.result.split(',')[1]);f.readAsDataURL(blob);return}
   if(dl)try{await dl.save({filename:name,data:blob});return}catch(e){return}
@@ -407,21 +414,15 @@ function viewShot(k,w,h){
   else{view[k]={...keep,z:1,x:0,y:0,split:1};draw2(k);view[k]=keep}
   shot=null;return cv}
 async function report(notes){
-  const W=1240,H=1754,o=document.createElement('canvas');o.width=W;o.height=H;const c=o.getContext('2d'),M=70;c.fillStyle='#fff';c.fillRect(0,0,W,H);
-  c.fillStyle='#06383e';c.fillRect(0,0,W,190);
-  const g=$('#s-load .logo').cloneNode(true);g.setAttribute('xmlns','http://www.w3.org/2000/svg');g.setAttribute('width','548');g.setAttribute('height','600');g.setAttribute('fill','#d9eeec');g.removeAttribute('class');
-  const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(g.outerHTML);try{await im.decode();c.drawImage(im,M,28,122,134)}catch(e){}
-  await document.fonts.ready;c.fillStyle='#d9eeec';c.textBaseline='alphabetic';c.font='46px W,serif';c.fillText('THE DENTOSCANS GOBI',M+155,92);c.font='24px Dento,sans-serif';c.fillText('Advanced Maxillo Facial Imaging center',M+155,132);c.font='21px Dento,sans-serif';c.fillText('See Well.. Treat Better..!',M+155,164);c.textAlign='right';c.font='650 27px Dento,sans-serif';c.fillText('99401 70888',W-M,164);c.textAlign='left';
-  let y=240;c.fillStyle='#06383e';c.font='650 30px Dento,sans-serif';c.fillText(S.meta.name||'Patient name not in the file',M,y);
-  c.font='22px Dento,sans-serif';c.fillStyle='#35626a';c.fillText([S.who,S.meta.id&&'ID '+S.meta.id,S.when&&'Scan date '+S.when].filter(Boolean).join('   |   '),M,y+34);y+=62;
-  const gap=16,ks=S.three?['ax','d3','co','sa']:['ax'],cw=S.three?(W-2*M-gap)/2:W-2*M,ch=S.three?410:700;
-  ks.forEach((k,i)=>{const x=M+(i%2)*(cw+gap),yy=y+(i>>1)*(ch+gap);c.drawImage(viewShot(k,cw,ch),x,yy,cw,ch);c.fillStyle='rgba(6,56,62,.9)';const t=k==='d3'?'3D':S.three?PL[k].n:(S.desc||S.mod||'Image');c.font='650 21px Dento,sans-serif';c.fillRect(x,yy,c.measureText(t).width+28,36);c.fillStyle='#fff';c.fillText(t,x+14,yy+25)});
-  y+=(S.three?2*ch+gap:ch)+46;
-  const foot=H-120,line=(t,f,col)=>{c.font=f;c.fillStyle=col;let s='';for(const w of t.split(' ')){if(c.measureText(s+w).width>W-2*M&&s){if(y>foot)return;c.fillText(s,M,y);y+=30;s=''}s+=w+' '}if(y<=foot){c.fillText(s,M,y);y+=30}};
-  const ms=meas.map(q=>{if(q.t==='nerve')return `Nerve line, marked by hand with ${q.pts.length} points`;const p=PL[q.k],du=Math.abs(q.a[0]-q.b[0])*S.cs[p.u],dv=Math.abs(q.a[1]-q.b[1])*S.cs[p.v],at=`${p.n}, slice ${q.s+1}: `;return q.t==='len'?at+'length '+Math.hypot(du,dv).toFixed(1)+' mm':q.t==='area'?at+`area ${du.toFixed(1)} × ${dv.toFixed(1)} mm`:q.t==='text'?at+q.txt:''}).filter(Boolean);
-  if(ms.length){line('Marks','650 24px Dento,sans-serif','#06383e');for(const t of ms.slice(0,9))line(t,'21px Dento,sans-serif','#1d2b2d');if(ms.length>9)line(`and ${ms.length-9} more`,'21px Dento,sans-serif','#1d2b2d');y+=10}
-  if(notes){line('Notes','650 24px Dento,sans-serif','#06383e');for(const t of notes.split('\n'))line(t,'21px Dento,"Noto Sans Tamil",sans-serif','#1d2b2d')}
-  c.fillStyle='#06383e';c.fillRect(M,H-92,W-2*M,2);c.font='19px Dento,sans-serif';c.fillStyle='#35626a';c.fillText('For viewing only. This page is not a diagnosis.',M,H-56);
+  await loadMark();const W=1240,H=1754,k=W/1600,o=document.createElement('canvas');o.width=W;o.height=H;const c=o.getContext('2d'),M=31;c.fillStyle=PAPER;c.fillRect(0,0,W,H);head(c,W,k*1.1);
+  let y=Math.round(TOP*k*1.1);const gap=10,ks=S.three?['ax','d3','co','sa']:['ax'],cw=S.three?(W-2*M-gap)/2:W-2*M,ch=S.three?452:Math.min(900,Math.round(cw*S.cd[1]*S.cs[1]/(S.cd[0]*S.cs[0])));
+  ks.forEach((q,i)=>{const x=M+(i%2)*(cw+gap),yy=y+(i>>1)*(ch+gap);c.drawImage(viewShot(q,cw,ch),x,yy,cw,ch);vlabel(c,q,x,yy,24)});
+  y+=(S.three?2*ch+gap:ch)+40;
+  const end=H-250,line=(t,f,col)=>{c.textAlign='left';c.font=f;c.fillStyle=col;let r='';for(const w of t.split(' ')){if(c.measureText(r+w).width>W-2*M&&r){if(y>end)return;c.fillText(r,M,y);y+=30;r=''}r+=w+' '}if(y<=end){c.fillText(r,M,y);y+=30}};
+  const ms=meas.map(q=>{if(q.t==='nerve')return `Nerve line, marked by hand with ${q.pts.length} points`;const p=PL[q.k],du=Math.abs(q.a[0]-q.b[0])*S.cs[p.u],dv=Math.abs(q.a[1]-q.b[1])*S.cs[p.v],at=`${p.n}, slice ${q.s+1}: `;return q.t==='len'?at+'length '+Math.hypot(du,dv).toFixed(1)+' mm':q.t==='area'?at+`area ${du.toFixed(1)} × ${dv.toFixed(1)} mm`:q.t==='text'?at+q.txt:''}).filter(Boolean),B='650 24px Dento,sans-serif',R='21px Dento,"Noto Sans Tamil",sans-serif';
+  if(ms.length){line('Marks',B,'#fff');for(const t of ms.slice(0,8))line(t,R,'#dfe9e8');if(ms.length>8)line(`and ${ms.length-8} more`,R,'#dfe9e8');y+=10}
+  if(notes){line('Notes',B,'#fff');for(const t of notes.split('\n'))line(t,R,'#dfe9e8')}
+  foot(c,W,H-195,k*1.05);c.fillStyle=SOFT;c.textAlign='left';c.font='16px Dento,sans-serif';c.fillText('For viewing only. Not a diagnosis.',M,H-18);
   const j=new Uint8Array(await(await new Promise(f=>o.toBlob(f,'image/jpeg',.92))).arrayBuffer()),enc=new TextEncoder(),parts=[],off=[];let n=0;const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);n+=b.length},ob=(i,x)=>{off[i]=n;put(i+' 0 obj\n'+x)};
   put('%PDF-1.4\n');ob(1,'<</Type/Catalog/Pages 2 0 R>>\nendobj\n');ob(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');ob(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
   ob(4,`<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>\nstream\n`);put(j);put('\nendstream\nendobj\n');const s='q 595 0 0 842 0 0 cm /I Do Q';ob(5,`<</Length ${s.length}>>\nstream\n${s}\nendstream\nendobj\n`);
@@ -432,12 +433,14 @@ document.querySelectorAll('#rail button').forEach(b=>b.onclick=()=>rail(b.datase
 $('#lay').onclick=()=>{focus=big?focus:!focus;big=false;layout()};$('#max').onclick=setMax;$('#hm').onclick=()=>setBars(!bars);$('#down').onclick=downloads;
 $('#set').onclick=()=>{$('#o-lines').checked=opt.lines;$('#o-let').checked=opt.let;$('#o-name').checked=opt.name;$('#o-save').checked=opt.save;$('#sets').showModal()};$('#sx').onclick=()=>$('#sets').close();
 for(const[i,k]of[['#o-lines','lines'],['#o-let','let'],['#o-name','name'],['#o-save','save']])$(i).onchange=e=>{opt[k]=e.target.checked;try{localStorage.setItem('dento',JSON.stringify(opt))}catch(x){}names();paintSlices()};
-$('#rn').oninput=e=>{notes=e.target.value;touch()};$('#rx').onclick=()=>$('#rep').close();
+$('#rn').oninput=e=>{notes=e.target.value;touch()};$('#dform').onsubmit=e=>{e.preventDefault();S.print={name:$('#d-name').value.trim(),id:$('#d-id').value.trim(),date:$('#d-date').value.trim()};if(!opt.name)delete S.print.name;$('#det').close();touch();toast('Details saved')};$('#d-x').onclick=()=>$('#det').close();$('#d-r').onclick=()=>{S.print=null;$('#det').close();touch();details()};$('#red').onclick=()=>{$('#rep').close();details()};
+$('#rx').onclick=()=>$('#rep').close();
 $('#rg').onclick=async()=>{const b=$('#rg');b.disabled=true;b.textContent='Making PDF…';try{const f=await report($('#rn').value.trim());$('#rep').close();await saveFile(f,'Dentoscans-Report.pdf','Report saved')}catch(e){console.error(e);shot=null;toast('The report could not be made')}b.disabled=false;b.textContent='Save PDF'};
 $('#reset').onclick=()=>{meas=[];resetView()};$('#reset3').onclick=()=>{gl.reset();thr=clamp((S.thr-S.lo)/(S.hi-S.lo),.05,.92);$('#thr').value=thr*1000;$('#cut').value=0;paint('d3')};
 $('#ser').onchange=e=>pick(+e.target.value);
 $('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(S&&S.three)big=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
-$('#i').onclick=()=>{const s=S,r=[['Patient',s.meta.name],['Age / sex',s.who],['Scan date',s.when],['ID',s.meta.id],['Machine',[s.meta.maker,s.meta.model].filter(Boolean).join(' ')],['Size',s.dims.join(' × ')]];if(s.spacing)r.push(['Voxel',s.sp.slice(0,s.three?3:2).map(v=>v.toFixed(2)).join(' × ')+' mm']);r.push(['Read',`${s.read.files} files, ${s.read.slices} slices`],['Format',s.read.ts+(s.read.err?' · '+s.read.err:'')]);if(s.bin>1)r.push(['Detail',`Reduced ${s.bin}× to fit this phone`]);
+$('#np').addEventListener('toggle',()=>$('#np').open&&warmUp());
+$('#i').onclick=()=>{const s=S,r=[['Patient',s.meta.name],['Age / sex',s.who],['Scan date',s.when],['ID',s.meta.id],['Machine',[s.meta.maker,s.meta.model].filter(Boolean).join(' ')],['Size',s.dims.join(' × ')]];if(s.spacing)r.push(['Voxel',s.sp.slice(0,s.three?3:2).map(v=>v.toFixed(2)).join(' × ')+' mm']);r.push(['Read',`${s.read.files} files, ${s.read.slices} slices`],['Format',s.read.ts+(s.read.err?' · '+s.read.err:'')]);{const t=s.read.time;if(t)r.push(['Loading time',`find ${t.find.toFixed(1)} s, read ${t.read.toFixed(1)} s, build ${t.build.toFixed(1)} s`])}if(s.bin>1)r.push(['Detail',`Reduced ${s.bin}× to fit this phone`]);
   $('#i-l').innerHTML='';for(const[a,b]of r)if(b){const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;$('#i-l').append(t,d)}$('#info').showModal()};
 $('#onex').onclick=()=>$('#one').hidden=true;
 $('#i-x').onclick=()=>$('#info').close();

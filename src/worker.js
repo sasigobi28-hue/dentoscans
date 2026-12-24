@@ -10,7 +10,7 @@ const SKIP=/(^|\/)(DICOMDIR|__MACOSX\/.*|\._[^/]*)$|\.(exe|dll|jpe?g|png|bmp|pdf
 let minB=null,seen=null,files=0,ts0='',only='',lead=false,budget=2e8,used=0,series=new Map(),count=0,lastErr=null,uz=null,mode=null,raw=[],queue=[],oj,cl;
 class Bad extends Error{constructor(code){super(code);this.code=code}}
 
-const codec=async(f,wasm)=>f({wasmBinary:wasm,locateFile:p=>p,print(){},printErr(){}});
+const codec=async(f,wasm)=>f({wasmBinary:Uint8Array.from(atob(wasm),c=>c.charCodeAt(0)),locateFile:p=>p,print(){},printErr(){}});
 async function wasmDecode(which,data){
   let dec;
   if(which==='j2k'){oj=oj||await codec(ojFactory,ojWasm);dec=new oj.J2KDecoder()}
