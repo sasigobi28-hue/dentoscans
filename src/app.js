@@ -7,6 +7,7 @@ nodicom:['No DICOM scan was found in this file.'],
 corrupt:['The scan files are damaged and could not be read.'],
 format:['This DICOM compression type is not supported.'],
 memory:['Not enough phone memory. Close other apps and try again.'],
+saved:['This saved project is damaged. Delete it and open the scan file again.'],
 read:['The file could not be read. Open it again from WhatsApp.']};
 const PL={ax:{n:'Axial',u:0,v:1,s:2,l:['R','L','A','P'],c:'#f2b632'},co:{n:'Coronal',u:0,v:2,s:1,l:['R','L','S','I'],c:'#c65cf0'},sa:{n:'Sagittal',u:1,v:2,s:0,l:['A','P','S','I'],c:'#22d8a6'}};
 let S=null,all=[],big=false,main='d3',tool='cross',cur=[0,0,0],lo=0,hi=1,thr=.4,mode3=0,view={},meas=[],lut=new Uint32Array(65536),worker=null,job=0,lines=true,lutV=0,quick=false,inv=false,dirty=new Set(),raf=0,settle=0,busy=false;
@@ -22,24 +23,30 @@ addEventListener('resize',()=>{turn();if(S)paint('d3','ax','co','sa')});
 const box=e=>({width:e.clientWidth,height:e.clientHeight});
 function place(e){let x=0,y=0,q=e;while(q&&q.id!=='s-view'){x+=q.offsetLeft;y+=q.offsetTop;q=q.offsetParent}return{left:x,top:y,right:x+e.offsetWidth,bottom:y+e.offsetHeight}}
 // projects: the scan as it was opened, with its marks and notes, kept in this phone's browser storage
-let keep=[],picked=null,project=null,restore=null,open_=null,notes='',dbp=null;
+let picked=null,project=null,restore=null,open_=null,notes='',dbp=null;
 const db=()=>dbp=dbp||new Promise((ok,no)=>{const r=indexedDB.open('dentoscans',1);r.onupgradeneeded=()=>{r.result.createObjectStore('meta',{keyPath:'id'});r.result.createObjectStore('data')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=async(st,mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction(st,mode),q=f(t);t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error||new Error('storage'))})};
 const state=()=>({meas:meas.filter(q=>q!==mq),notes,cur:[...cur],used:Date.now()});
 async function autosave(){
-  open_=null;notes='';const src=keep;keep=[];const me=S,back=restore;restore=null;
-  const id=[S.study,S.read.slices,S.meta.id,S.meta.name].join('|');
+  open_=null;notes='';const me=S,set=all,back=restore;restore=null;const id=[S.study,S.read.slices,S.meta.id,S.meta.name].join('|'),run=saving={stop:false};
   try{
     const old=back||await tx('meta','readonly',t=>t.objectStore('meta').get(id));if(S!==me)return;
-    if(old){open_=old;notes=old.notes||'';if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();return}
-    if(!opt.save||!src.length||!$('#one').hidden)return;
-    await new Promise(r=>setTimeout(r,900));if(S!==me)return; // let the first picture settle
-    const v=S.three?'d3':'ax',c=viewShot(v,360,240),rec={id,name:S.meta.name,who:S.who,when:S.when,slices:S.read.slices,size:src.reduce((n,b)=>n+b.size,0),lens:src.map(b=>b.size),thumb:c.toDataURL('image/jpeg',.8),...state()};paint(v);
+    if(old){open_=old;notes=old.notes||'';if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();if(old.v===2)return}
+    if(!opt.save||!$('#one').hidden)return;
+    await new Promise(r=>setTimeout(r,1200));if(run.stop||S!==me)return; // let the first picture settle
+    const v=S.three?'d3':'ax',c=viewShot(v,360,240),thumb=c.toDataURL('image/jpeg',.8);paint(v);
     try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
-    await tx(['meta','data'],'readwrite',t=>{t.objectStore('data').put(new Blob(src),id);return t.objectStore('meta').put(rec)});
+    const parts=[],heads=[];let size=0;const put=async(b,info)=>{const k=id+'#'+parts.length;await tx('data','readwrite',t=>t.objectStore('data').put(b,k));parts.push(info);size+=b.size;if(run.stop)throw{name:'stopped'};await new Promise(r=>setTimeout(r,15))};
+    try{
+      for(let x=0;x<set.length;x++){const q=set[x],{slices,tex,cd,cs,...head}=q;heads.push(head);const per=Math.max(1,Math.floor(6e6/(q.w*q.h*2)));for(let f=0;f<slices.length;f+=per)await put(new Blob(slices.slice(f,f+per)),{x,f,n:Math.min(per,slices.length-f)});if(tex)await put(new Blob([tex]),{x,tex:true})}
+    }catch(e){await wipe(id);throw e}
+    const rec={...(old||{}),id,v:2,name:me.meta.name,who:me.who,when:me.when,slices:me.read.slices,size,parts,heads,thumb,...(S===me?state():{meas:old?old.meas:(run.last||{}).meas||[],notes:old?old.notes:(run.last||{}).notes||'',cur:(run.last||{}).cur,used:Date.now()})};delete rec.lens;
+    await tx(['meta','data'],'readwrite',t=>{t.objectStore('data').delete(id);return t.objectStore('meta').put(rec)});
     if(S===me){open_=rec;toast('Project saved')}projects();
-  }catch(e){console.warn('save',e);if(S===me&&opt.save)toast(/quota/i.test(e&&e.name||'')?'Phone storage is full. Delete an old project to save this one.':'This project could not be saved here')}
+  }catch(e){if(e&&e.name==='stopped')return;console.warn('save',e);if(S===me&&opt.save)toast(/quota/i.test(e&&e.name||'')?'Phone storage is full. Delete an old project to save this one.':'This project could not be saved here')}
+  finally{if(saving===run)saving=null}
 }
+const wipe=id=>tx('data','readwrite',t=>{t.objectStore('data').delete(id);return t.objectStore('data').delete(IDBKeyRange.bound(id+'#',id+'#\uffff'))}).catch(()=>{});
 let tick=0;function touch(){if(!open_)return;clearTimeout(tick);const rec=open_,me=S;tick=setTimeout(()=>{if(S===me)flush(rec)},700)}
 function flush(rec){Object.assign(rec,state());return tx('meta','readwrite',t=>t.objectStore('meta').put(rec)).catch(()=>{})}
 async function projects(){
@@ -48,13 +55,19 @@ async function projects(){
   for(const r of L){const d=document.createElement('div'),o=document.createElement('button'),i=document.createElement('img'),t=document.createElement('div'),b=document.createElement('b'),m=document.createElement('small'),m2=document.createElement('small'),x=document.createElement('button');
     d.className='pr';o.className='o';x.className='ic x';i.src=r.thumb;i.alt='';b.textContent=r.name||'No name';m.textContent=[r.who,r.when&&'Scan '+r.when].filter(Boolean).join('  ·  ');const n=(r.meas||[]).length;m2.textContent=[(r.size/1048576).toFixed(0)+' MB',n?n+(n===1?' mark':' marks'):''].filter(Boolean).join('  ·  ');
     x.setAttribute('aria-label','Delete '+(r.name||'project'));x.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg>';
-    t.append(b,m,m2);o.append(i,t);o.onclick=()=>openProject(r);x.onclick=()=>{$('#dt').textContent=`${r.name||'This project'} and its marks will be removed from this phone. The original scan file is not touched.`;$('#dy').onclick=async()=>{$('#del').close();await tx(['meta','data'],'readwrite',q=>{q.objectStore('data').delete(r.id);return q.objectStore('meta').delete(r.id)}).catch(()=>{});projects()};$('#del').showModal()};d.append(o,x);P.append(d)}
+    t.append(b,m,m2);o.append(i,t);o.onclick=()=>openProject(r);x.onclick=()=>{$('#dt').textContent=`${r.name||'This project'} and its marks will be removed from this phone. The original scan file is not touched.`;$('#dy').onclick=async()=>{$('#del').close();await tx('meta','readwrite',q=>q.objectStore('meta').delete(r.id)).catch(()=>{});await wipe(r.id);projects()};$('#del').showModal()};d.append(o,x);P.append(d)}
 }
-async function openProject(r){let b;try{b=await tx('data','readonly',t=>t.objectStore('data').get(r.id))}catch(e){}if(!b){screen('load');fail('read');return}
-  project=r;const nm=r.name||'Project';if(r.lens.length===1)openScan(URL.createObjectURL(b),nm,b.size,false);else{let o=0;openScan('',nm,0,false,r.lens.map(n=>{const c=b.slice(o,o+n);o+=n;return c}))}}
+async function openProject(r){
+  if(r.v===2){const me=begin(r.name||'Project');restore=r;try{
+      const out=r.heads.map(h=>({...h,slices:new Array(h.dims[2])}));let next=0,done=0;
+      const get=async()=>{while(next<r.parts.length){const i=next++,p=r.parts[i],b=await tx('data','readonly',t=>t.objectStore('data').get(r.id+'#'+i));if(!b)throw 0;const a=await b.arrayBuffer();if(me!==job)return;const q=out[p.x];
+        if(p.tex)q.tex=new Uint8Array(a);else{const n=q.w*q.h;for(let j=0;j<p.n;j++)q.slices[p.f+j]=new Int16Array(a,j*n*2,n)}pct(++done/r.parts.length*.97);$('#l-st').textContent='Saved project'}};
+      await Promise.all([get(),get(),get()]);if(me===job)show(me,out)}catch(e){console.warn('project',e);if(me===job)fail('saved')}return}
+  let b;try{b=await tx('data','readonly',t=>t.objectStore('data').get(r.id))}catch(e){}if(!b){screen('load');fail('read');return}
+  project=r;const nm=r.name||'Project';if(r.lens.length===1){picked=b;openScan('',nm,b.size,false)}else{let o=0;openScan('',nm,0,false,r.lens.map(n=>{const c=b.slice(o,o+n);o+=n;return c}))}}
 let bars=false;function setBars(v){bars=v;closeList();document.body.classList.toggle('nobar',!v);$('#hm').setAttribute('aria-expanded',v)}
 function screen(s){document.body.dataset.s=s;if(s!=='view'){$('#one').hidden=true;document.body.classList.add('nobar')}turn();N&&N.bars(s!=='view'&&s!=='load')}
-function fail(code){busy=false;if(worker){worker.terminate();worker=null}const e=ERR[code]||ERR.read;$('#e-ta').textContent='Could not open this scan';$('#e-en').textContent=e[0];screen('error')}
+function fail(code){busy=false;for(const w of crew)w.terminate();crew=[];if(worker){worker.terminate();worker=null}const e=ERR[code]||ERR.read;$('#e-ta').textContent='Could not open this scan';$('#e-en').textContent=e[0];screen('error')}
 // a background worker where the host allows one, otherwise the same reader on this page
 function startWorker(){
   const local=()=>{const sc={},w={postMessage:m=>setTimeout(()=>sc.onmessage&&sc.onmessage({data:m})),terminate(){sc.onmessage=null;w.onmessage=null}};sc.post=m=>setTimeout(()=>w.onmessage&&w.onmessage({data:m}));window.__wk(sc);return w};
@@ -66,34 +79,69 @@ function startWorker(){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
+let saving=null;
+function begin(name){if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
+function show(me,series){pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);autosave();if(N)N.loaded()},200)}
+let crew=[];
+// where the bytes come from: a chosen file, or the Android app
+const fromBlob=b=>({size:b.size,read:async(o,n)=>new Uint8Array(await b.slice(o,o+n).arrayBuffer())});
+const fromApp=(url,size)=>({size,read:async(o,n)=>{const r=await fetch(url+'?r='+o+'-'+n);if(!r.ok)throw 0;const d=new Uint8Array(await r.arrayBuffer());if(d.length!==n)throw 0;return d}});
+// the list at the end of a ZIP says where every file is, so many can be read at once
+async function zipList(src){
+  const n=Math.min(src.size,65557),t=await src.read(src.size-n,n),v=new DataView(t.buffer,t.byteOffset,n);let e=n-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)return null;
+  let cnt=v.getUint16(e+10,true),len=v.getUint32(e+12,true),at=v.getUint32(e+16,true);const big=(d,o)=>d.getUint32(o,true)+d.getUint32(o+4,true)*4294967296;
+  if(at===0xffffffff||cnt===0xffff||len===0xffffffff){if(e<20||v.getUint32(e-20,true)!==0x07064b50)return null;const z=await src.read(big(v,e-12),56),q=new DataView(z.buffer,z.byteOffset,56);if(q.getUint32(0,true)!==0x06064b50)return null;cnt=big(q,32);len=big(q,40);at=big(q,48)}
+  const c=await src.read(at,len),d=new DataView(c.buffer,c.byteOffset,len),L=[],td=new TextDecoder();let p=0;
+  for(let i=0;i<cnt;i++){if(p+46>len||d.getUint32(p,true)!==0x02014b50)return null;const fl=d.getUint16(p+8,true),m=d.getUint16(p+10,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),cl=d.getUint16(p+32,true),name=td.decode(c.subarray(p+46,p+46+nl));let cs=d.getUint32(p+20,true),us=d.getUint32(p+24,true),of=d.getUint32(p+42,true);
+    for(let x=p+46+nl,X=x+xl;x+4<=X;){const id=d.getUint16(x,true),z=d.getUint16(x+2,true);if(id===1){let y=x+4;if(us===0xffffffff){us=big(d,y);y+=8}if(cs===0xffffffff){cs=big(d,y);y+=8}if(of===0xffffffff)of=big(d,y)}x+=4+z}
+    p+=46+nl+xl+cl;if(name.endsWith('/')||JUNK.test(name)||/(^|\/)(DICOMDIR|\._[^/]*)$|__MACOSX\//.test(name)||us<140)continue;if(fl&1)throw{code:'password'};
+    L.push({size:cs,zip:m===8,full:us,bad:m!==0&&m!==8,get:async()=>{const h=await src.read(of,Math.min(30+nl+xl+64+cs,src.size-of)),g=new DataView(h.buffer,h.byteOffset),o=30+g.getUint16(26,true)+g.getUint16(28,true);return o+cs<=h.length?h.slice(o,o+cs):src.read(of+o,cs)}})}
+  return L}
 window.openScan=async(url,name,size,low,files,lead)=>{
-  if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;
-  const want=files&&study;study='';
-  const me=++job;if(worker)worker.terminate();S=null;all=[];meas=[];busy=true;gl.d=null;
-  $('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');
-  keep=[];const mine=project;project=null;restore=mine;
-  const w=worker=await startWorker();if(me!==job){w.terminate();return}
-  const mem=navigator.deviceMemory||4;w.postMessage({t:'start',study:want||'',lead:!!lead,budget:low?9e7:mem>=8?4.2e8:mem>=4?2.6e8:1.4e8});
-  let ack=null;
-  w.onerror=()=>{if(me===job)fail('memory')};
-  w.onmessage=e=>{const m=e.data;if(me!==job)return;
-    if(m.t==='ack')ack&&ack(m.used);else if(m.t==='count')$('#l-st').textContent=m.count+' slices';
-    else if(m.t==='building'){$('#l-st').textContent='Building 3D view';pct(.95)}
-    else if(m.t==='error'){console.warn('scan',m.code,m.detail);fail(m.code)}
-    else if(m.t==='done'){ack&&ack();pct(1);$('#l-st').textContent='Ready';w.terminate();setTimeout(()=>{if(me!==job)return;busy=false;all=m.series;w.terminate();worker=null;screen('view');pick(0);setBars(true);autosave();if(N){N.loaded();if(0)N.siblings(false)}},350)}};
-  const send=(d,last)=>new Promise(r=>{ack=r;w.postMessage({t:'chunk',d,last},d.byteOffset===0&&d.byteLength===d.buffer.byteLength?[d.buffer]:[])});
+  const want=files&&study;study='';const me=begin(name),file=picked;picked=null;restore=project;project=null;
+  const mem=navigator.deviceMemory||4,budget=low?9e7:mem>=8?4.2e8:mem>=4?2.6e8:1.4e8,live=()=>me===job;
+  const hire=async()=>{const w=await startWorker();if(!live()){w.terminate();throw 0}crew.push(w);w.onerror=()=>live()&&fail('memory');w.wait=null;
+    w.onmessage=e=>{const m=e.data;if(!live())return;if(m.t==='ack'||m.t==='part'){const f=w.wait;w.wait=null;f&&f(m)}else if(m.t==='count'){if(w.solo)$('#l-st').textContent=m.count+' slices'}else if(m.t==='building'){$('#l-st').textContent='Building 3D view';pct(.95)}else if(m.t==='error'){console.warn('scan',m.code,m.detail);fail(m.code)}else if(m.t==='done')show(me,m.series)};
+    w.ask=(m,t)=>new Promise(r=>{w.wait=r;w.postMessage(m,t||[])});w.postMessage({t:'start',study:want||'',lead:!!lead,budget});return w};
   try{
-    if(files){let n=0;for(const f of files){const raw=await f.arrayBuffer(),d=new Uint8Array(raw),b=mine?null:f instanceof Blob?f:new Blob([raw]);if(!d.length){n++;continue}if(me!==job)return;if(await new Promise(r=>{ack=r;w.postMessage({t:'file',d},[d.buffer])})&&b)keep.push(b);if(me!==job)return;pct(++n/files.length*.92)}await send(new Uint8Array(0),true);return}
+    let list=null,src=null;
+    if(files)list=files.map(f=>({size:f.size||0,get:async()=>new Uint8Array(await f.arrayBuffer())}));
+    else{src=file?fromBlob(file):size>0?fromApp(url,size):null;
+      if(src)try{const h=await src.read(0,Math.min(4,src.size));if(h[0]===0x52&&h[1]===0x61&&h[2]===0x72||h[0]===0x37&&h[1]===0x7a){fail('rar');return}
+        if(h[0]===0x50&&h[1]===0x4b)list=await zipList(src);else if(file)list=[{size:src.size,get:()=>src.read(0,src.size)}]}catch(e){if(e&&e.code){fail(e.code);return}list=null}}
+    if(!live())return;
+    if(list&&!list.length){fail('nodicom');return}
+    if(list){
+      const cores=navigator.hardwareConcurrency||4,few=list.length<12,most=few?1:clamp(cores-1,2,6);let bad=0,done=0,held=0,got=0;const n=list.length,free=[],lineup=[],mems=new Map();
+      const give=w=>{const f=lineup.shift();f?f(w):free.push(w)},take=()=>free.length?Promise.resolve(free.pop()):new Promise(r=>lineup.push(r));
+      const first=await hire();if(!live())return;
+      const one=async(x,w0)=>{let d=null;try{if(x.bad)throw 0;d=await x.get()}catch(e){bad++}if(!live())throw 0;
+        if(d){const w=w0||await take();if(!live())throw 0;const r=await w.ask({t:'file',d,zip:x.zip,size:x.full},[d.buffer]);if(!w0)give(w);got+=r.n;held+=r.mem-(mems.get(w)||0);mems.set(w,r.mem);if(held>budget&&!w0){held=0;mems.clear();for(const q of crew)q.postMessage({t:'compact'})}
+          x.seen=r.seen}
+        done++;pct(done/n*.92);$('#l-st').textContent=got+' slices'};
+      // the first file tells whose scan it is and how large the whole will be
+      const at=lead?0:n>>1;await one(list[at],first);let s=list[at].seen;const rest=list.filter((_,i)=>i!==at);
+      if(lead&&s)first.postMessage({t:'study',study:s.study});
+      const crewed=[first];if(most>1)for(const w of await Promise.all(Array.from({length:most-1},hire)))crewed.push(w);if(!live())return;
+      if(lead&&s)for(const w of crewed)w.postMessage({t:'study',study:s.study});
+      if(s&&s.frames===1&&n>8){let b=1;while(s.rows*s.cols*2*n/(b*b)>budget&&b<8)b*=2;if(b>1)for(const w of crewed)w.postMessage({t:'bin',bin:b,rows:s.rows,cols:s.cols})}
+      for(const w of crewed)give(w);
+      const avg=rest.reduce((t,x)=>t+x.size,0)/(rest.length||1),par=Math.min(rest.length,few?1:avg>2e7?2:Math.max(8,most*2));let next=0;
+      await Promise.all(Array.from({length:par},async()=>{while(next<rest.length)await one(rest[next++])}));if(!live())return;
+      if(bad===n){fail('read');return}
+      const parts=[];for(const w of crewed)parts.push((await w.ask({t:'part'})).p);if(!live())return;
+      for(const w of crewed)if(w!==first)w.terminate();crew=[first];const tr=[];for(const p of parts)for(const x of p.series)for(const q of x.slices)tr.push(q.d.buffer);
+      first.postMessage({t:'merge',parts,err:bad?'partial':null},tr);return;
+    }
+    // no random access: read the file from start to end
+    const w=await hire();w.solo=true;const send=(d,last)=>w.ask({t:'chunk',d,last},[d.buffer]);
     const r=await fetch(url);if(!r.ok)throw 0;const rd=r.body.getReader();let got=0,parts=[],pn=0;
     const flush=async()=>{const b=new Uint8Array(pn);let o=0;for(const p of parts){b.set(p,o);o+=p.length}parts=[];pn=0;await send(b,false)};
-    for(;;){const{done,value}=await rd.read();if(me!==job)return;if(done)break;got+=value.length;if(!mine&&!picked)keep.push(new Blob([value]));parts.push(value);pn+=value.length;
-      if(pn>1<<20)await flush();if(me!==job)return;
-      if(size>0)pct(Math.min(1,got/size)*.92)}
-    if(!got)throw 0;if(!mine)keep=[picked||new Blob(keep)];picked=null;
-    if(pn)await flush();await send(new Uint8Array(0),true);
-  }catch(e){if(me===job&&document.body.dataset.s==='load')fail('read')}
+    for(;;){const{done,value}=await rd.read();if(!live())return;if(done)break;got+=value.length;parts.push(value);pn+=value.length;if(pn>1<<20)await flush();if(!live())return;if(size>0)pct(Math.min(1,got/size)*.92)}
+    if(!got)throw 0;if(pn)await flush();w.ask({t:'chunk',d:new Uint8Array(0),last:true});
+  }catch(e){if(live()&&document.body.dataset.s==='load'){if(e)console.warn('open',e);fail('read')}}
 };
-window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){d.close();return true}if(b==='home')return false;if(b==='view'&&big&&S.three){big=false;layout();return true}if(b==='view'&&!bars){setBars(true);return true}job++;if(worker){worker.terminate();worker=null}busy=false;if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();return true};
+window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){d.close();return true}if(b==='home')return false;if(b==='view'&&big&&S.three){big=false;layout();return true}if(b==='view'&&!bars){setBars(true);return true}job++;for(const w of crew)w.terminate();crew=[];worker=null;busy=false;if(S&&saving)saving.last=state();if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();return true};
 
 function pick(i){
   S=all[i];S.cd=[0,1,2].map(a=>S.dims[S.map[a].src]);S.cs=[0,1,2].map(a=>S.sp[S.map[a].src]);
@@ -374,7 +422,7 @@ $('#onex').onclick=()=>$('#one').hidden=true;
 $('#i-x').onclick=()=>$('#info').close();
 const JUNK=/\.(exe|dll|jpe?g|png|bmp|pdf|txt|xml|html?|js|css|ini|inf|stl|ico|msi|db|json|chm|mp4)$/i;
 // the app hands over a list of addresses instead of files
-window.openMany=(base,n,name,low,lead)=>openScan('',name,0,low,Array.from({length:n},(_,i)=>({arrayBuffer:async()=>{const r=await fetch(base+i);if(!r.ok)throw 0;return r.arrayBuffer()}})),lead);
+window.openMany=(base,n,name,low,lead)=>openScan('',name,0,low,Array.from({length:n},(_,i)=>({size:0,arrayBuffer:async()=>{const r=await fetch(base+i);if(!r.ok)throw 0;return r.arrayBuffer()}})),lead);
 for(const f of[$('#file'),$('#file2'),$('#dir'),$('#dir2')]){
   const folder=f.id.startsWith('dir');
   if(N){f.parentNode.onclick=()=>f.id==='dir2'?N.siblings(true):(study='',folder?N.pickFolder():N.pick());f.remove();continue}
