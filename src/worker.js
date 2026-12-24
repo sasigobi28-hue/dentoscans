@@ -85,7 +85,7 @@ async function addDicom(bytes){
       thick:(nums(ds,'x00180088')||nums(ds,'x00180050')||nums(sm,'x00180050')||[0])[0],
       off:0,inv:(ds.string('x00280004')||'').trim()==='MONOCHROME1',mod:(ds.string('x00080060')||'').trim(),
       desc:text(ds,'x0008103e'),wc:(nums(ds,'x00281050')||[null])[0],ww:(nums(ds,'x00281051')||[null])[0],
-      meta:{name:text(ds,'x00100010').replace(/\^+/g,' ').trim(),id:text(ds,'x00100020'),date:(ds.string('x00080020')||'').trim(),maker:text(ds,'x00080070'),model:text(ds,'x00081090')}};
+      meta:{age:(ds.string('x00101010')||'').trim(),sex:(ds.string('x00100040')||'').trim(),born:(ds.string('x00100030')||'').trim(),name:text(ds,'x00100010').replace(/\^+/g,' ').trim(),id:text(ds,'x00100020'),date:(ds.string('x00080020')||'').trim(),maker:text(ds,'x00080070'),model:text(ds,'x00081090')}};
     series.set(uid,s);
   }
   const n=rows*cols,gfov=nums(ds,'x3004000c');
@@ -219,7 +219,7 @@ async function chunk(d,last){
 }
 scope.onmessage=async e=>{
   const m=e.data;
-  try{if(m.t==='start'){budget=m.budget;only=m.study||'';lead=!!m.lead}else if(m.t==='file'){mode='files';await addDicom(m.d);postMessage({t:'ack'})}else{await chunk(m.d,m.last);postMessage({t:'ack'})}}
+  try{if(m.t==='start'){budget=m.budget;only=m.study||'';lead=!!m.lead}else if(m.t==='file'){mode='files';const c=count;await addDicom(m.d);postMessage({t:'ack',used:count>c})}else{await chunk(m.d,m.last);postMessage({t:'ack'})}}
   catch(x){postMessage({t:'error',code:x.code||'memory',detail:String(x&&x.message)})}
 };
 
