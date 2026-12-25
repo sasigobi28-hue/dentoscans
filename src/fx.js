@@ -33,9 +33,9 @@ export async function intro(){const o=$('#intro');if(!o)return;const end=()=>o.r
     const lg=$('#hero .logo').getBoundingClientRect(),wm=$('#hero .wm'),wr=wm.getBoundingClientRect(),tg=$('#hero .tg'),tr=tg.getBoundingClientRect();if(!lg.height||!wr.width){end();return}
     const c=cv();Object.assign(c.style,{left:lg.left+'px',top:lg.top+'px',width:lg.height*W/H+'px',height:lg.height+'px',marginLeft:(lg.width-lg.height*W/H)/2+'px'});o.append(c);const T=new Tooth(c);
     const word=document.createElement('div');word.className='wm iw';Object.assign(word.style,{left:wr.left+'px',top:wr.top+'px',width:wr.width+'px',fontSize:getComputedStyle(wm).fontSize});const S=[];for(const ch of'The DentoScans'){const s=document.createElement('span');s.textContent=ch===' '?'\u00a0':ch;word.append(s);S.push(s)}o.append(word);
-    const st=getComputedStyle(tg),half=(t,x)=>{const s=document.createElement('p');s.className='tg it';s.textContent=t;Object.assign(s.style,{top:tr.top+'px',fontSize:st.fontSize});o.append(s);return s},a=half('See Well..'),b=half('Treat Better..!');a.style.left=tr.left+'px';b.style.right=innerWidth-tr.right+'px';
+    const st=getComputedStyle(tg),line=document.createElement('p'),U=[];line.className='tg it';Object.assign(line.style,{left:tr.left+'px',top:tr.top+'px',width:tr.width+'px',fontSize:st.fontSize,opacity:.85});for(const ch of tg.textContent){const s=document.createElement('span');s.textContent=ch===' '?'\u00a0':ch;s.style.opacity=0;line.append(s);U.push(s)}o.append(line);
     const caps=[0,4,9],mid=wr.width/2,pos=S.map(s=>[s.offsetLeft,s.offsetWidth]),big=1.75,cw=caps.map(i=>pos[i][1]*big*1.12),sum=cw[0]+cw[1]+cw[2];let x=mid-sum/2;const from=cw.map(w=>{const q=x;x+=w;return q});
-    const hide=[...S,a,b];hide.forEach(e=>e.style.opacity=0);
+    const hide=S;hide.forEach(e=>e.style.opacity=0);
     play('draw');const drawn=T.play(1150,k=>({draw:io(k)*1.04}));run(c,[{transform:'perspective(900px) rotateY(-50deg) scale(.86)'},{transform:'none'}],{duration:1500});
     await wait(820);
     // T, D and S fall in one after the other
@@ -43,7 +43,9 @@ export async function intro(){const o=$('#intro');if(!o)return;const end=()=>o.r
     await Promise.all([drawn,wait(760)]);
     // and open: each capital goes to its own place and lets out the rest of its word
     play('open');S.forEach((s,i)=>{const n=i<4?0:i<9?1:2,cap=caps[n];if(cap===i)run(s,[{opacity:1,transform:`translate(${from[n]-pos[i][0]}px,0) scale(${big})`},{opacity:1,transform:'none'}],{duration:560});else run(s,[{opacity:0,transform:`translate(${pos[cap][0]-pos[i][0]}px,0) scaleX(.2)`},{opacity:1,transform:'none'}],{duration:560,delay:40+(i-cap)*26})});
-    await wait(420);play('meet');run(a,[{opacity:0,transform:'translateX(-46vw)'},{opacity:.85,transform:'none'}],{duration:620});run(b,[{opacity:0,transform:'translateX(46vw)'},{opacity:.85,transform:'none'}],{duration:620});
+    await wait(420);// each letter of the line below jumps out of a letter of the name and drops into its place
+    const base=line.getBoundingClientRect(),N=S.filter(s=>s.textContent.trim()).map(s=>[s,s.getBoundingClientRect()]),K=U.filter(u=>u.textContent.trim());K.forEach((u,i)=>{const[s,q]=N[Math.min(N.length-1,Math.floor(i*N.length/K.length))],r=u.getBoundingClientRect(),dx=q.left+q.width/2-r.left-r.width/2,dy=q.top+q.height/2-r.top-r.height/2,d=i*44;
+      run(u,[{opacity:0,transform:`translate(${dx}px,${dy}px) scale(1.700)`},{opacity:1,transform:`translate(${dx}px,${dy-20}px) scale(1.500)`,offset:.3},{opacity:1,transform:`translate(${dx*.3}px,${dy*.2}px) scale(1.080)`,offset:.72},{opacity:1,transform:'translate(0,2px) scale(1,.9)',offset:.88},{opacity:1,transform:'none'}],{duration:560,delay:d,easing:'linear'});run(s,[{transform:'none'},{transform:'translateY(-3px) scale(1.06,1.1)',offset:.4},{transform:'none'}],{duration:260,delay:d,easing:'ease-out',fill:'none'});if(i%3===0)setTimeout(()=>play('hop'),d)});await wait(K.length*44+60);
     await wait(560);T.play(420,k=>({light:Math.sin(k*Math.PI)*.8}));await wait(420);await run(o,[{opacity:1},{opacity:0}],{duration:420,easing:'ease'})}catch(e){console.warn('intro',e)}end()}
 // ---- loading: the tooth stands with its back to us on a small lift and draws the logo with its pen, one whole line after another.
 // A line is seen only where the pen has already been; the pen goes as fast as the file is read
