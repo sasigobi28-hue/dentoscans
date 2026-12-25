@@ -24,9 +24,21 @@ export function findArch(S,near){ // near: look only around this height
     }
     if(best&&best.v>.6)break}
   if(!best||best.v<.32)return null;
-  // move the line onto the middle of the teeth
-  const{a,x0,y0,o,s}=best,C=[];for(const g of[-1,1]){let x=0,l=0;while(l<=HALF){const t=2*a*x,q=Math.hypot(1,t),px=x0+x,py=y0+a*x*x,nx=-t/q,ny=1/q;let w=0,m=0;for(let h=-6;h<=6;h++){const u=Math.floor(px+nx*h),v=Math.floor(py+ny*h);if(u>=0&&v>=0&&u<X&&v<Y&&o[v*W+u]){w++;m+=h}}C.push({l:g*l,px,py,nx,ny,h:w?m/w:null});x+=g*2/q;l+=2}}
-  C.sort((p,q)=>p.l-q.l);const P=[];for(let i=0;i<=8;i++){const l=(i/4-1)*HALF;let w=0,m=0,c=C[0];for(const k of C){if(Math.abs(k.l-l)<Math.abs(c.l-l))c=k;if(k.h!=null){const e=Math.exp(-(((k.l-l)/6)**2));w+=e;m+=e*k.h}}const h=w>.3?m/w:0;P.push([clamp(c.px+c.nx*h,1,X-1),clamp(c.py+c.ny*h,1,Y-1)])}
+  // move the line onto the middle of the teeth: every tooth within reach counts, over the height of both rows, and bone only where no tooth stands.
+  // front teeth often stand well ahead of the plain curve
+  const{a,x0,y0,o,s}=best,zc=(s+.5)*H,den=new Float32Array(W*Y),nl=Math.max(0,Math.floor(zc-13)),nh=Math.min(Z-1,Math.ceil(zc+13));
+  const T2=HU&&S.peak!=null?Math.min(S.peak+1350,E):E;for(let z=nl;z<=nh;z++){const k=zi[z];for(let y=0;y<Y;y++)for(let x=0;x<X;x++)if(sl[xi[x]*K[0]+yi[y]*K[1]+k*K[2]+K0][xi[x]*A[0]+yi[y]*A[1]+k*A[2]+B]>T2)den[y*W+x]++}
+  for(let i=0;i<den.length;i++)den[i]=den[i]<2?0:Math.min(den[i],9);
+  let C=[];for(const g of[-1,1]){let x=0,l=0;while(l<=HALF){const t=2*a*x,q=Math.hypot(1,t);C.push({l:g*l,px:x0+x,py:y0+a*x*x,nx:-t/q,ny:1/q});x+=g*2/q;l+=2}}C.sort((p,q)=>p.l-q.l);
+  let P=[];for(const reach of[17,9,6]){
+    for(const c of C){let w=0,m=0,bw=0,bm=0;for(let h=-reach;h<=reach;h++){const u=Math.floor(c.px+c.nx*h),v=Math.floor(c.py+c.ny*h);if(u<0||v<0||u>=X||v>=Y)continue;const i=v*W+u,f=den[i];w+=f;m+=f*h;if(Math.abs(h)<=6&&o[i]){bw++;bm+=h}}
+      c.w=w>=6?1:bw?.12:0;c.h=w>=6?m/w:bw?bm/bw:0}
+    const at=l=>{let w=0,m=0;for(const k of C)if(k.w){const e=k.w*Math.exp(-(((k.l-l)/5)**2));w+=e;m+=e*k.h}return w>.02?m/w:null};
+    const Q=[];for(let i=0;i<=12;i++){const l=(i/6-1)*HALF;let c=C[0];for(const k of C)if(Math.abs(k.l-l)<Math.abs(c.l-l))c=k;Q.push({c,h:at(c.l)})}
+    // a stretch with nothing on it follows its neighbours
+    for(let i=0;i<Q.length;i++)if(Q[i].h==null){let p=i,n=i;while(p>=0&&Q[p].h==null)p--;while(n<Q.length&&Q[n].h==null)n++;const u=p>=0?Q[p].h:n<Q.length?Q[n].h:0,v=n<Q.length?Q[n].h:u;Q[i].f=p>=0&&n<Q.length?u+(v-u)*(i-p)/(n-p):u*.5+v*.0}
+    P=Q.map(q=>{const h=q.h??q.f;return[clamp(q.c.px+q.c.nx*h,1,X-1),clamp(q.c.py+q.c.ny*h,1,Y-1)]});
+    const R=curve(P,2),c0=P[P.length>>1];let k0=0,b0=1e9;R.forEach((r,i)=>{const d=Math.hypot(r[0]-c0[0],r[1]-c0[1]);if(d<b0){b0=d;k0=i}});C=R.map((r,i)=>({l:(i-k0)*2,px:r[0],py:r[1],nx:r[2],ny:r[3]}))}
   return{P,z:(s+.5)*H,score:best.v}
 }
 export function plainArch(S){const x=S.cd[0]*S.cs[0],y=S.cd[1]*S.cs[1],h=Math.min(48,x*.42),d=Math.min(48,y*.5),P=[];for(let i=-4;i<=4;i++){const t=i/4;P.push([x/2+h*t,y*.2+d*t*t])}return{P,z:S.cd[2]*S.cs[2]/2}}

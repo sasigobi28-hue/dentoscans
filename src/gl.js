@@ -46,6 +46,7 @@ void main(){
   lit=lit/(1.+lit*.16);
   o=vec4(sqrt(clamp(lit,0.,1.)),1);
 }`;
+const clamp_=v=>v<0?0:v>199?199:v|0;
 export class Vol3D{
   constructor(cv){this.cv=cv;this.reset();
     const gl=this.gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
@@ -62,6 +63,11 @@ export class Vol3D{
     this.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,this.tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
     gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,...d.td,0,gl.RED,gl.UNSIGNED_BYTE,d.tex);
     for(const[k,v]of[['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['WRAP_R','CLAMP_TO_EDGE']])gl.texParameteri(gl.TEXTURE_3D,gl['TEXTURE_'+k],gl[v])}
+  // how deep the bone lies along the line of sight, so the cut starts at its front and not in the empty air before it
+  deep(thr,rd,B){const d=this.d,[X,Y,Z]=d.td,key=[thr,...rd].join();if(this.dk===key)return this.dv;
+    if(this.pd!==d.tex||this.pt!==thr){this.pd=d.tex;this.pt=thr;const L=[],T=thr*255,s=Math.max(2,Math.round(Math.max(X,Y,Z)/72));for(let z=s>>1;z<Z;z+=s)for(let y=s>>1;y<Y;y+=s)for(let x=s>>1;x<X;x+=s)if(d.tex[(z*Y+y)*X+x]>T)L.push((x+.5)/X*2-1,(y+.5)/Y*2-1,(z+.5)/Z*2-1);this.pl=new Float32Array(L)}
+    const L=this.pl,n=L.length/3,H=new Uint32Array(200),e=Math.hypot(...B);if(n<20)return this.dv=[-e,e];for(let i=0;i<L.length;i+=3)H[clamp_((L[i]*B[0]*rd[0]+L[i+1]*B[1]*rd[1]+L[i+2]*B[2]*rd[2]+e)/(2*e)*200)]++;
+    let a=0,b=199,c=0;while(a<199&&(c+=H[a])<n*.004)a++;c=0;while(b>0&&(c+=H[b])<n*.004)b--;this.dk=key;return this.dv=[(a-.5)/200*2*e-e,(b+1.5)/200*2*e-e]}
   draw(w,h,thr,mode,hq=1,n=0){if(!this.ok||!this.d)return;const gl=this.gl,cv=this.cv;
     if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
     gl.viewport(0,0,w,h);const cy=Math.cos(this.yaw),sy=Math.sin(this.yaw),cp=Math.cos(this.pitch),sp=Math.sin(this.pitch);
@@ -69,7 +75,7 @@ export class Vol3D{
     gl.uniformMatrix3fv(this.u.M,false,[cy,sy,0, -sy*cp,cy*cp,-sp, -sy*sp,cy*sp,cp]);
     const s=this.d.size,k=.5/Math.hypot(...s)*1.12;
     gl.uniform3f(this.u.B,s[0]*k,s[1]*k,s[2]*k);gl.uniform3f(this.u.T,...this.d.td);gl.uniform2f(this.u.R,w,h);gl.uniform2f(this.u.P,this.px,this.py);
-    gl.uniform1f(this.u.Z,this.zoom);gl.uniform1f(this.u.thr,thr);gl.uniform1f(this.u.cut,this.cut);gl.uniform1i(this.u.mode,mode);
+    gl.uniform1f(this.u.Z,this.zoom);gl.uniform1f(this.u.thr,thr);let cut=this.cut;if(cut>0){const B=s.map(v=>v*k),e=Math.hypot(...B),[a,b]=this.deep(thr,[-sy*cp,cy*cp,-sp],B);cut=Math.max(1e-4,(a+(b-a)*cut/.8*.94+e)/(2*e))}gl.uniform1f(this.u.cut,cut);gl.uniform1i(this.u.mode,mode);
     // further passes of a still picture are averaged in: smooth edges and soft shadows
     const g=1.32472,jx=n?(n/g)%1-.5:0,jy=n?(n/g/g)%1-.5:0;gl.uniform1i(this.u.hq,hq);gl.uniform1f(this.u.F,n);gl.uniform1f(this.u.G,this.d.grain||0);gl.uniform2f(this.u.J,jx,jy);
     if(n){gl.enable(gl.BLEND);gl.blendColor(0,0,0,1/(n+1));gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)}else gl.disable(gl.BLEND);

@@ -76,7 +76,7 @@ let bars=false;let gliding=0,lone=false;const rect=g=>[g.offsetLeft,g.offsetTop,
 function setBars(v){glide(()=>{bars=v;lone=false;closeList();document.body.classList.toggle('nobar',!v);document.body.classList.remove('lone')});$('#hm').setAttribute('aria-expanded',v)}
 // one large picture and three small ones: the left and bottom bars leave too, the home button brings them back
 function setLone(v){if(lone!==v)glide(()=>{lone=v;closeList();document.body.classList.toggle('lone',v)})}
-function glide(change){const g=$('#grid'),a=rect(g);change();const b=rect(g);
+function glide(change){const g=$('#grid'),a=rect(g);change();const b=rect(g);if(S&&S.three&&!xv.on&&(a[2]!==b[2]||a[3]!==b[3])){draw3(true);clearTimeout(settle)}
   if(a[2]&&b[2]&&(a[2]!==b[2]||a[3]!==b[3])&&g.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){gliding=performance.now()+640;g.animate([{transform:`translate(${a[0]-b[0]}px,${a[1]-b[1]}px) scale(${a[2]/b[2]},${a[3]/b[3]})`},{transform:'none'}],{duration:620,easing:'cubic-bezier(.22,.9,.24,1)'})}}
 function screen(s){document.body.dataset.s=s;if(s!=='home')$('#np').open=false;else requestAnimationFrame(()=>home.fit());if(s!=='view'){$('#one').hidden=true;document.body.classList.add('nobar')}turn();N&&N.bars(s!=='view'&&s!=='load')}
 let where='';
@@ -93,7 +93,7 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
-const VER='2.2';let saving=null,watch=0,beat=0;
+const VER='2.3';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
 function begin(name){$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
 let clock={};const lap=k=>{const t=performance.now();clock[k]=(t-clock.at)/1000;clock.at=t};
@@ -175,7 +175,7 @@ window.openScan=async(url,name,size,low,files,lead,again)=>{
     if(!got)throw 0;if(pn)await flush();w.ask({t:'chunk',d:new Uint8Array(0),last:true});
   }catch(e){if(live()&&document.body.dataset.s==='load'){if(e)console.warn('open',e);fail('read')}}
 };
-window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){if(d.id==='pin')$('#pc').click();else d.close();return true}if(b==='home'){if(home.goal){home.go(0);return true}if(role){setRole('');return true}return false}if(b==='view'&&xv.on){xv.close();layout();return true}if(b==='view'&&big&&S.three&&!pat()){big=false;layout();return true}if(b==='view'&&!bars){setBars(true);return true}job++;for(const w of crew)w.terminate();crew=[];worker=null;busy=false;if(S&&saving)saving.last=state();if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();return true};
+window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){if(d.id==='pin')$('#pc').click();else d.close();return true}if(b==='home'){if(home.goal){home.go(0);return true}if(role){setRole('');return true}return false}if(b==='view'&&!$('#th').hidden){chart(null);return true}if(b==='view'&&xv.on){xv.close();layout();return true}if(b==='view'&&big&&S.three&&!pat()){big=false;layout();return true}if(b==='view'&&focus&&S.three&&!pat()){focus=false;layout();setLone(false);return true}if(b==='view'&&!bars){setBars(true);return true}job++;for(const w of crew)w.terminate();crew=[];worker=null;busy=false;if(S&&saving)saving.last=state();if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();return true};
 
 function pick(i){
   xv.reset();$('#th').hidden=true;$('#bl').hidden=true;S=all[i];S.cd=[0,1,2].map(a=>S.dims[S.map[a].src]);S.cs=[0,1,2].map(a=>S.sp[S.map[a].src]);
@@ -199,7 +199,7 @@ function person(){const m=S.meta;let a='';const g=/^0*(\d+)([YMWD])$/.exec(m.age
   else if(/^\d{8}$/.test(m.born)&&/^\d{8}$/.test(m.date)){const y=Math.floor((+m.date-+m.born)/10000);if(y>0&&y<130)a=y+'Y'}
   return[a,/^[MFO]$/.test(m.sex)?m.sex:''].filter(Boolean).join(' / ')}
 const home=makeHome();
-const xv=makeXV({S:()=>S,id:()=>job+'.'+all.indexOf(S),slice:at=>slice('ax',at,'x'),layout:()=>layout(),toast:t=>toast(t),touch:()=>touch(),fill:()=>fill(),loc:(e,el)=>loc(e,el),save:k=>saveX(k),nerves:()=>meas.filter(q=>q.t==='nerve'&&q.pts.length),bite:()=>{if(!S.known)return null;const t=teethOf(),a=t[11],b=t[41];return a&&b?((a[2]+b[2])/2+.5)*S.cs[2]:null},look:()=>[lutV,opt.smooth].join(),
+const xv=makeXV({S:()=>S,id:()=>job+'.'+all.indexOf(S),slice:at=>slice('ax',at,'x'),layout:()=>layout(),toast:t=>toast(t),touch:()=>touch(),fill:()=>fill(),loc:(e,el)=>loc(e,el),save:k=>saveX(k),pop:k=>pop(k),nerves:()=>meas.filter(q=>q.t==='nerve'&&q.pts.length),bite:()=>{if(!S.known)return null;const t=teethOf(),a=t[11],b=t[41];return a&&b?((a[2]+b[2])/2+.5)*S.cs[2]:null},look:()=>[lutV,opt.smooth].join(),
   tidy:(v,W,H)=>{if(opt.smooth){if(S.nz==null)S.nz=noise(S);const f=S.nz/1.6;if(f>4)clean(v,W,H,f)}},grey:(v,out)=>{for(let n=0;n<v.length;n++)out[n]=lut[(v[n]<-32768?-32768:v[n]>32767?32767:v[n]|0)+32768]},
   // a tapped point joins the nerve line of its own side, in order along the arch
   nerveAt:(p,arc,mid)=>{const left=arc(p)>mid;let q=meas.find(q=>q.t==='nerve'&&q.pts.length&&(arc(q.pts[0])>mid)===left);if(!q)meas.push(q={t:'nerve',pts:[]});const i=q.pts.findIndex(o=>Math.abs(arc(o)-arc(p))<5);if(i>=0)q.pts[i]=p;else q.pts.push(p);q.pts.sort((a,b)=>arc(a)-arc(b));touch()}});
@@ -257,7 +257,7 @@ const INKS=[['White','#ffffff'],['Yellow','#ffe14d'],['Orange','#ff9a3c'],['Red'
 function inks(){document.querySelectorAll('.inks button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===inkOf(tool)))}
 let popped=null,nerve=null;
 const POPS=['wl','views','nerve','col','thr','cut','xt','xb','il','iw'];
-function pop(k){popped=k;closeList();for(const n of POPS){const e=$('#pop-'+n);if(n===k){e.classList.remove('out');e.hidden=false}else if(!e.hidden&&!e.classList.contains('out')){e.classList.add('out');setTimeout(()=>{if(e.classList.contains('out')){e.classList.remove('out');e.hidden=true}},document.hidden?0:170)}}
+function pop(k){popped=k;closeList();if(k)$('#toast').hidden=true;for(const n of POPS){const e=$('#pop-'+n);if(n===k){e.classList.remove('out');e.hidden=false}else if(!e.hidden&&!e.classList.contains('out')){e.classList.add('out');setTimeout(()=>{if(e.classList.contains('out')){e.classList.remove('out');e.hidden=true}},document.hidden?0:170)}}
   document.querySelectorAll('[data-pop]').forEach(b=>{if(b.hasAttribute('aria-expanded'))b.setAttribute('aria-expanded',b.dataset.pop===k)});fill()}
 function marks(){const P=(q,f)=>document.querySelectorAll(q).forEach(b=>b.setAttribute('aria-pressed',f(b)));P('#lines',()=>lines)}
 // per-view menus: slice thickness, and how many slices to show side by side
@@ -360,13 +360,14 @@ function draw2(k){if(!shot)ride(k);
   if(opt.lines||shot){c.strokeStyle=colOf(g.p.u);c.beginPath();c.moveTo(X,0);c.lineTo(X,Y-gap);c.moveTo(X,Y+gap);c.lineTo(X,b.height);c.stroke();
   c.strokeStyle=colOf(g.p.v);c.beginPath();c.moveTo(0,Y);c.lineTo(X-gap,Y);c.moveTo(X+gap,Y);c.lineTo(b.width,Y);c.stroke();c.globalAlpha=1;}
   c.font='600 13px Dento,sans-serif';c.textBaseline='middle';c.textAlign='center';
-  if(S.known&&(shot||opt.let&&!tiny(k))){c.fillStyle='#f4fbfa';c.shadowColor='#000';c.shadowBlur=4;const l=g.p.l;c.fillText(l[0],!shot&&rides(k)?30:14,b.height/2);c.fillText(l[1],b.width-14,b.height/2);c.fillText(l[2],b.width/2,14);c.fillText(l[3],b.width/2,b.height-14);c.shadowBlur=0}
+  if(S.known&&(shot||opt.let&&!tiny(k))){c.fillStyle='#f4fbfa';c.shadowColor='#000';c.shadowBlur=4;const l=g.p.l;c.fillText(l[0],!shot&&rides(k)?30:14,b.height/2);c.fillText(l[1],b.width-14,b.height/2);c.fillText(l[2],b.width/2,14);c.fillText(l[3],b.width/2,b.height-(!shot&&rides(k)?34:14));c.shadowBlur=0}
   for(const q of meas)if(q.t==='nerve'){const P=q.pts.map(v=>[toScr(g,v[g.p.u],v[g.p.v]),Math.abs(v[g.p.s]-cur[g.p.s])*S.cs[g.p.s]]);c.lineCap='round';
     for(let i=0;i<P.length;i++){const near=d=>d<=1.5;if(i){c.globalAlpha=near(Math.min(P[i][1],P[i-1][1]))?.95:.3;c.strokeStyle='#ff8a3c';c.lineWidth=3;c.beginPath();c.moveTo(...P[i-1][0]);c.lineTo(...P[i][0]);c.stroke()}
       c.globalAlpha=near(P[i][1])?1:.3;c.fillStyle='#ff8a3c';c.beginPath();c.arc(...P[i][0],4,0,7);c.fill()}c.globalAlpha=1;c.lineCap='butt'}
   if(!pat())for(const m of xv.imps){const cs=S.cs,q=m.p.map((v,i)=>v+m.d[i]*m.len),a=g.p.s,at=(cur[a]+.5)*cs[a],lo_=Math.min(m.p[a],q[a])-m.dia/2,hi_=Math.max(m.p[a],q[a])+m.dia/2;if(at<lo_||at>hi_)continue;const T=v=>toScr(g,v[g.p.u]/cs[g.p.u]-.5,v[g.p.v]/cs[g.p.v]-.5),A=T(m.p),E=T(q),w=m.dia*g.s;c.lineCap='butt';
     if(Math.hypot(A[0]-E[0],A[1]-E[1])<w*.6){const t=clamp((at-m.p[a])/((q[a]-m.p[a])||1),0,1);c.beginPath();c.arc(A[0]+(E[0]-A[0])*t,A[1]+(E[1]-A[1])*t,w/2,0,7);c.fillStyle='rgba(150,240,240,.32)';c.fill();c.strokeStyle='#7ff6f2';c.lineWidth=1.5;c.stroke()}
     else{const n=Math.hypot(E[0]-A[0],E[1]-A[1]),x=-(E[1]-A[1])/n*w/2,y=(E[0]-A[0])/n*w/2;c.beginPath();c.moveTo(A[0]+x,A[1]+y);c.lineTo(E[0]+x*.6,E[1]+y*.6);c.lineTo(E[0]-x*.6,E[1]-y*.6);c.lineTo(A[0]-x,A[1]-y);c.closePath();c.fillStyle='rgba(150,240,240,.28)';c.fill();c.strokeStyle='#7ff6f2';c.lineWidth=1.5;c.stroke()}}
+  if(!shot&&!$('#th').hidden&&$('#th').classList.contains('one')&&TH.g){const q=teethOf()[tooth];if(q&&q.every((v,i)=>v===cur[i])){c.font='700 13px Dento,sans-serif';c.textAlign='center';c.textBaseline='middle';const x=X+22,y=Y-20;c.beginPath();c.roundRect(x-15,y-11,30,22,11);c.fillStyle='rgba(69,230,240,.92)';c.fill();c.fillStyle='#04282d';c.fillText(tooth,x,y+.5)}}
   const label=(t,x,y,col)=>{const tw=c.measureText(t).width+14,tx=clamp(x,tw/2+4,b.width-tw/2-4),ty=clamp(y,16,b.height-16);c.fillStyle='rgba(4,28,32,.88)';c.fillRect(tx-tw/2,ty-12,tw,24);c.fillStyle=col||'#fff';c.fillText(t,tx,ty+1)};
   for(const q of meas)if(q.k===k&&q.s===cur[g.p.s]){const a=toScr(g,...q.a),e=toScr(g,...q.b),du=Math.abs(q.a[0]-q.b[0])*g.su,dv=Math.abs(q.a[1]-q.b[1])*g.sv,up=Math.min(a[1],e[1])-20,mx=(a[0]+e[0])/2;
     const col=q.c||'#fff';c.strokeStyle=c.fillStyle=col;c.lineWidth=2;
@@ -447,9 +448,16 @@ const rider={};for(const k of['ax','co','sa','d3']){const r=document.createEleme
   r.addEventListener('pointerdown',e=>{if(!S||id!=null)return;e.stopPropagation();closeList();hold=null;id=e.pointerId;r.setPointerCapture(id);r.classList.add('on');to(e)});
   r.addEventListener('pointermove',e=>{if(e.pointerId===id){e.stopPropagation();if(S)to(e)}});for(const t of['pointerup','pointercancel'])r.addEventListener(t,e=>{if(e.pointerId===id){id=null;e.stopPropagation();r.classList.remove('on')}});
   r.addEventListener('keydown',e=>{const d={ArrowUp:1,ArrowDown:-1}[e.key];if(d&&S){e.preventDefault();e.stopPropagation();put(get()+(k==='d3'?-d*20:d))}})}
+// its twin along the bottom moves the upright line of the picture from side to side (in 3D: the left-right plane)
+const floor={},across=k=>k==='d3'?0:PL[k].u;for(const k of['ax','co','sa','d3']){const r=document.createElement('div');r.className='sr sb';r.setAttribute('role','slider');r.tabIndex=0;r.setAttribute('aria-label','Move the line from side to side');r.style.setProperty('--c',PL[across(k)===0?'sa':'co'].c);r.innerHTML='<i></i><b></b><span></span>';pane[k].append(r);floor[k]=r;let id=null;
+  const put=v=>{const a=across(k);v=clamp(Math.round(v),0,S.cd[a]-1);if(v===cur[a])return;cur[a]=v;go_();paintSlices();lines3();ride(k)},to=e=>put((loc(e,r)[0]-12)/(r.clientWidth-24)*(S.cd[across(k)]-1));
+  r.addEventListener('pointerdown',e=>{if(!S||id!=null)return;e.stopPropagation();closeList();hold=null;id=e.pointerId;r.setPointerCapture(id);r.classList.add('on');to(e)});
+  r.addEventListener('pointermove',e=>{if(e.pointerId===id){e.stopPropagation();if(S)to(e)}});for(const t of['pointerup','pointercancel'])r.addEventListener(t,e=>{if(e.pointerId===id){id=null;e.stopPropagation();r.classList.remove('on')}});
+  r.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d&&S){e.preventDefault();e.stopPropagation();put(cur[across(k)]+d)}})}
 // only the large picture beside the three small ones has it
 function rides(k){return focus&&!big&&k===main&&S.three&&!pat()}
-function ride(k){const r=rider[k];if(!r||!S||!S.three)return;const d=k==='d3',n=d?800:S.cd[PL[k].s]-1,v=d?gl.cut*1000:cur[PL[k].s],f=n?clamp(v/n,0,1):0;r.style.setProperty('--f',d?f:1-f);r.setAttribute('aria-valuemax',n);r.setAttribute('aria-valuenow',Math.round(v));r.lastChild.textContent=d?Math.round(f*100)+'%':Math.round(v)+1}
+function ride(k){const r=rider[k];if(!r||!S||!S.three)return;const d=k==='d3',n=d?800:S.cd[PL[k].s]-1,v=d?gl.cut*1000:cur[PL[k].s],f=n?clamp(v/n,0,1):0;r.style.setProperty('--f',d?f:1-f);r.setAttribute('aria-valuemax',n);r.setAttribute('aria-valuenow',Math.round(v));r.lastChild.textContent=d?Math.round(f*100)+'%':Math.round(v)+1;
+  const q=floor[k],m=across(k),M=S.cd[m]-1;q.style.setProperty('--f',M?cur[m]/M:0);q.setAttribute('aria-valuemax',M);q.setAttribute('aria-valuenow',cur[m]);q.lastChild.textContent=cur[m]+1}
 $('#sl').oninput=e=>{cur[PL[main].s]=+e.target.value;go_();paintSlices();lines3()};
 for(const[b,d]of[['#prev',-1],['#next',1]])$(b).onclick=()=>{const a=PL[main].s;cur[a]=clamp(cur[a]+d,0,S.cd[a]-1);paintSlices();lines3()};
 $('#thr').oninput=e=>{thr=e.target.value/1000;paint('d3')};$('#cut').oninput=e=>{gl.cut=e.target.value/1000;paint('d3')};
@@ -534,10 +542,12 @@ $('#vs').onclick=async()=>{try{await navigator.share({files:[reel.file],title:'T
 // the tooth chart: tap a number and every view goes there
 let tooth=0;const TH={key:'',g:null};
 function teethOf(){const a=xv.line(),k=job+'.'+all.indexOf(S)+JSON.stringify(a.P);if(TH.key!==k){TH.key=k;TH.g=guessTeeth(S,a)}return{...TH.g,...(S.teeth||{})}}
-function chart(show){const e=$('#th');e.hidden=!show;$('#rail [data-r=teeth]').setAttribute('aria-pressed',!!show);if(!show)return;
+// in a scan of the whole head a tooth is small: bring it near
+let nearT=false;function bring(){if(Math.max(...S.cd.map((n,a)=>n*S.cs[a]))<95)return;for(const k in PL){const v=view[k],p=PL[k],b=box(pane[k]);if(!b.width)continue;const W=S.cd[p.u]*S.cs[p.u],H=S.cd[p.v]*S.cs[p.v],s0=Math.min(b.width/W,b.height/H),z=clamp(Math.min(b.width,b.height)/60/s0,1,12),s=s0*z,q=p.v===2?S.cd[2]-1-cur[2]:cur[p.v];v.z=z;v.x=(W/2-(cur[p.u]+.5)*S.cs[p.u])*s;v.y=(H/2-(q+.5)*S.cs[p.v])*s}nearT=true}
+function chart(show){const e=$('#th');if(!show&&!e.hidden&&S){if(nearT)for(const k in PL)Object.assign(view[k],{z:1,x:0,y:0});nearT=false;requestAnimationFrame(paintSlices)}e.hidden=!show;$('#rail [data-r=teeth]').setAttribute('aria-pressed',!!show);if(!show)return;
   e.classList.toggle('one',show==='one');$('#tn').textContent='Tooth '+tooth;$('#ts').textContent=S.teeth&&S.teeth[tooth]?'Set by you':'Estimated place, please check';
   document.querySelectorAll('#tc button').forEach(b=>{const n=+b.dataset.n;b.setAttribute('aria-pressed',n===tooth);b.classList.toggle('fix',!!(S.teeth&&S.teeth[n]))})}
-function goTooth(n){const t=teethOf()[n];if(!t)return;tooth=n;if(xv.on)xv.close();if(big&&main==='d3')big=false;cur=t.map((v,a)=>clamp(v,0,S.cd[a]-1));if(tool!=='cross')setTool('cross');layout();chart('one')}
+function goTooth(n){const t=teethOf()[n];if(!t)return;tooth=n;if(xv.on)xv.close();if(big&&main==='d3')big=false;if(focus&&main==='d3')main='ax';cur=t.map((v,a)=>clamp(v,0,S.cd[a]-1));if(tool!=='cross')setTool('cross');layout();chart('one');bring();paintSlices()}
 for(const row of ROWS){const d=document.createElement('div');row.forEach((n,i)=>{const b=document.createElement('button');b.dataset.n=b.textContent=n;b.setAttribute('aria-label','Tooth '+n);if(i===8)b.className='mid';b.onclick=()=>goTooth(n);d.append(b)});$('#tc').append(d)}
 const near=d=>{const L=[...ROWS[0],...ROWS[1]];goTooth(L[(L.indexOf(tooth)+d+32)%32])};$('#tp').onclick=()=>near(-1);$('#tq').onclick=()=>near(1);$('#ta').onclick=()=>chart('all');$('#tx').onclick=()=>chart(null);
 $('#tf').onclick=()=>{S.teeth={...(S.teeth||{}),[tooth]:[...cur]};touch();chart('one');toast(`Tooth ${tooth} set here`)};
@@ -571,7 +581,7 @@ $('#rx').onclick=()=>$('#rep').close();
 $('#rg').onclick=async()=>{const b=$('#rg');b.disabled=true;b.textContent='Making PDF…';try{const f=await report($('#rn').value.trim());$('#rep').close();await saveFile(f,'Dentoscans-Report.pdf','Report saved')}catch(e){console.error(e);shot=null;toast('The report could not be made')}b.disabled=false;b.textContent='Save PDF'};
 $('#reset').onclick=()=>{meas=[];resetView()};$('#reset3').onclick=()=>{gl.reset();thr=clamp((S.thr-S.lo)/(S.hi-S.lo),.05,.92);$('#thr').value=thr*1000;$('#cut').value=0;paint('d3')};
 $('#ser').onchange=e=>pick(+e.target.value);
-$('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(xv.on){xv.close();layout();return}if(S&&S.three)big=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
+$('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(!$('#th').hidden||S&&(xv.on||S.three&&!pat()&&(big||focus))){window.goBack();return}if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
 $('#np').addEventListener('toggle',()=>{if($('#np').open)warmUp();$('#s-home').classList.toggle('open',$('#np').open);home.fit()});
 $('#asp').onclick=()=>setRole('pat');$('#chip').onclick=()=>setRole('');
 {let wrong=0,until=0,step='in',fresh='';const D=$('#pin'),I=$('#pi'),M=$('#pm'),own=()=>{try{return localStorage.getItem('dento-pin')||''}catch(e){return''}},dots=()=>document.querySelectorAll('#pd i').forEach((e,i)=>e.classList.toggle('on',i<I.value.length)),
@@ -588,8 +598,9 @@ I.oninput=()=>{I.value=I.value.replace(/\D/g,'').slice(0,4);dots();if(I.value.le
   if(good){wrong=0;if(step==='old')setTimeout(()=>to('new'),160);else{D.close();setRole('doc');toast('Doctor view')}}
   else{let m=mine&&centre?'You have set your own PIN. If you forgot it, tap Change PIN and enter this one there.':'That PIN is not right. Ask The Dentoscans for it.';if(++wrong%5===0){until=Date.now()+30000;m='Too many tries. Wait 30 seconds.'}no(m)}}}
 // the phone's own back button goes one step back in here before it leaves the page
-if(!N&&top===self){let guard=false;const arm=()=>{if(!guard)try{history.pushState({dento:1},'');guard=true}catch(e){}};addEventListener('pointerup',()=>{if(role||document.querySelector('dialog[open]'))arm()});
-  addEventListener('popstate',()=>{guard=false;if(window.goBack())arm()})}
+// a few steps are laid down with every touch: a browser skips steps that were made without one
+if(!N&&top===self){const at=()=>history.state&&history.state.dento||0,arm=()=>{try{for(let i=at()+1;i<=5;i++)history.pushState({dento:i},'')}catch(e){}};addEventListener('pointerup',()=>{if(role||document.querySelector('dialog[open]'))arm()});
+  addEventListener('popstate',()=>{const n=at();if(!window.goBack()&&n)history.go(-n)})}
 $('#i').onclick=()=>{const s=S,r=[['Patient',s.meta.name],['Age / sex',s.who],['Scan date',s.when],['ID',s.meta.id],['Machine',[s.meta.maker,s.meta.model].filter(Boolean).join(' ')],['Size',s.dims.join(' × ')]];if(s.spacing)r.push(['Voxel',s.sp.slice(0,s.three?3:2).map(v=>v.toFixed(2)).join(' × ')+' mm']);r.push(['Read',`${s.read.files} files, ${s.read.slices} slices`],['Format',s.read.ts+(s.read.err?' · '+s.read.err:'')]);{const t=s.read.time;if(t)r.push(['Loading time',`find ${t.find.toFixed(1)} s, read ${t.read.toFixed(1)} s, build ${t.build.toFixed(1)} s`])}if(s.bin>1)r.push(['Detail',`Reduced ${s.bin}× to fit this phone`]);
   $('#i-l').innerHTML='';for(const[a,b]of r)if(b){const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;$('#i-l').append(t,d)}$('#info').showModal()};
 $('#onex').onclick=()=>$('#one').hidden=true;

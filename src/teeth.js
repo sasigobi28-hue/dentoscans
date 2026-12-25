@@ -5,10 +5,12 @@ export const ROWS=[[18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28],[48,47,46,4
 export function guessTeeth(S,arch){
   const C=curve(arch.P,.5),m=arch.P[arch.P.length>>1];let mid=0,b=1e9;C.forEach((p,i)=>{const d=Math.hypot(p[0]-m[0],p[1]-m[1]);if(d<b){b=d;mid=i}});
   const at=(x,y,z)=>{const c=[x/S.cs[0]-.5,y/S.cs[1]-.5,z/S.cs[2]-.5].map(Math.round),q=[0,0,0];for(let a=0;a<3;a++){if(c[a]<0||c[a]>=S.cd[a])return S.lo;const k=S.map[a];q[k.src]=k.flip?S.cd[a]-1-c[a]:c[a]}return S.slices[q[2]][q[1]*S.w+q[0]]};
-  const H=S.cd[2]*S.cs[2],T=S.thr+(S.hi-S.thr)*.3,N=Math.floor(H),pr=new Float32Array(N);
-  for(let z=0;z<N;z++){let n=0,o=0;for(let i=Math.max(0,mid-84);i<Math.min(C.length,mid+84);i+=2)for(const t of[-2,0,2]){n++;if(at(C[i][0]+C[i][2]*t,C[i][1]+C[i][3]*t,z+.5)>T)o++}pr[z]=o/(n||1)}
-  // both rows of crowns together are the brightest 16 mm; the bite is the dimmest place near their middle
-  let bz=arch.z,bs=-1;for(let z=8;z<N-8;z++){let s=0;for(let k=-8;k<8;k++)s+=pr[z+k];if(s>bs){bs=s;bz=z}}let oc=bz,lo=1e9;for(let z=Math.max(1,Math.round(bz-6));z<=Math.min(N-2,bz+6);z++){const v=pr[z]+.004*Math.abs(z-bz);if(v<lo){lo=v;oc=z+.5}}
+  // enamel is brighter than bone, so crowns weigh more than roots
+  const E=S.hi-S.lo>1500&&S.peak!=null?S.peak+1350:1e9;const H=S.cd[2]*S.cs[2],T=S.thr+(S.hi-S.thr)*.3,N=Math.floor(H),pr=new Float32Array(N);
+  for(let z=0;z<N;z++){let n=0,o=0;for(let i=Math.max(0,mid-84);i<Math.min(C.length,mid+84);i+=2)for(const t of[-2,0,2]){n++;const v=at(C[i][0]+C[i][2]*t,C[i][1]+C[i][3]*t,z+.5);if(v>T)o++;if(v>E)o+=2.5}pr[z]=o/(n||1)}
+  // the bite: a dim place with teeth or bone well above and well below it, near the height of the tooth line
+  const av=(a,b)=>{let s=0;for(let z=a;z<b;z++)s+=pr[z]||0;return s/(b-a)},reach=arch.guess?1e9:16;let oc=arch.z,bs=-1e9;
+  for(let z=4;z<N-4;z++){if(Math.abs(z-arch.z)>reach)continue;const u=av(z+2,z+10),d=av(z-9,z-1),v=1.4*Math.min(u,d)+.3*(u+d)-1.1*pr[z]-.004*Math.abs(z-arch.z);if(v>bs){bs=v;oc=z+.5}}
   const out={};
   for(const[row,W,g]of[[ROWS[0],WU,1],[ROWS[1],WL,-1]]){
     const f=C.map(p=>{let s=0;for(const h of[3,4.5,6])for(const t of[-1.5,0,1.5])s+=Math.min(S.hi,at(p[0]+p[2]*t,p[1]+p[3]*t,oc+g*h));return s/9}),so=[...f].sort((a,b)=>a-b),mn=so[so.length*.1|0],mx=so[so.length*.8|0],F=s=>{const v=f[Math.round(mid+s*2)];return v==null?0:Math.max(0,Math.min(1,(v-mn)/(mx-mn||1)))};
