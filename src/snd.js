@@ -23,6 +23,8 @@ const S={
   dust:t=>{hiss(t,.8,.06,5200,2300,.8);for(let i=0;i<16;i++)tone(t+.28+Math.random()*.62,2400+Math.random()*2600,1700,.02,.028)},lid:t=>{tone(t,210,92,.12,.24,'triangle');hiss(t,.05,.13,900,400,1,'bandpass',.1)},
   snip:t=>{hiss(t,.055,.24,5600,3300,2,'bandpass',.15);tone(t,3300,2500,.04,.05,'square');hiss(t+.07,.045,.2,3900,6300,2.4,'bandpass',.1)},fall:t=>hiss(t,.55,.08,3600,900,.8),
   lock:t=>{tone(t,1500,620,.04,.2,'square');hiss(t,.04,.24,3000,1500,2,'bandpass',.1);tone(t+.04,330,170,.1,.24,'triangle');bell(t+.12,1319,.10,.9)},merge:t=>tone(t,260,820,.3,.08),
+  write:t=>{for(let i=0;i<14;i++)hiss(t+i*.1,.075,.09,2600+(i%3)*500,3600-(i%2)*700,2.2)},fold:t=>hiss(t,.16,.14,1800,3800,1.2),keys:t=>{for(let i=0;i<5;i++)tone(t+i*.09,2600+i%2*500,2300,.05,.045,'square')},
+  reel:t=>{hiss(t,.03,.12,2600,1700,3,'bandpass',.1);tone(t,900,700,.03,.05,'square')},hm:t=>{tone(t,250,300,.16,.13,'triangle');tone(t+.2,290,220,.26,.13,'triangle')},star:t=>{tone(t,500,1500,.24,.06);bell(t+.2,1568,.08,.7)},unstar:t=>tone(t,1100,420,.24,.07),branch:t=>{for(let i=0;i<4;i++)tone(t+i*.06,420+i*110,520+i*120,.07,.07,'triangle')},
   glad:t=>{tone(t,420,760,.1,.10);bell(t+.22,1047,.07,.4);bell(t+.31,1319,.08,.5)},low:t=>{tone(t,520,330,.2,.09,'triangle');tone(t+.24,330,205,.34,.09,'triangle')},
   bye:t=>{bell(t,1047,.07,.5);bell(t+.12,784,.07,.5);bell(t+.24,523,.09,1)}};
 // inside: a sound of the scan pages, which the settings can switch off

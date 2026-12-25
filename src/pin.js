@@ -16,7 +16,7 @@ export async function door(btn,name,inside){if(going)return;if(still()||!btn.ani
     // and in we go
     play('whoosh');const dr=name==='Doctor',big=Math.max(W/(dw-18),H/(dh-18))*1.04;if(!dr){show();run(wall,[{opacity:1},{opacity:0}],{duration:240,delay:200})}
     await run(f,dr?[{transform:'none'},{transform:`scale(${big})`}]:[{transform:'none',opacity:1},{transform:`scale(${big*1.4})`,opacity:0}],{duration:470,easing:'cubic-bezier(.6,0,.5,1)'})}finally{show();o.remove();btn.style.visibility='';going=false}}
-const node=()=>{const e=document.createElement('div');e.className='pal';e.innerHTML=PAL;return e};
+export const node=()=>{const e=document.createElement('div');e.className='pal';e.innerHTML=PAL;return e};
 // ---- the tooth on the boxes
 let e=null,row='#pd',at=0,Q=Promise.resolve(),left=0,life=0;
 const el=()=>{if(!e){e=node();e.id='pal';$('#pw').append(e)}return e},spot=(i,r=row)=>{const b=document.querySelectorAll(r+' i')[clamp(i,0,3)];return[b.offsetLeft+b.offsetWidth/2,b.offsetTop,b]},svg=()=>el().firstElementChild;

@@ -1,7 +1,7 @@
 // the moving parts: the logo that draws and fills itself, the opening, the small tooth of the PIN page, pictures that fly.
 // Nothing here holds up the work: every piece runs over the page and lets touches through
 import MAP from '../brand/tooth.png';
-import {play} from './snd.js';
+import {play} from './snd.js';import {node} from './pin.js';
 const $=q=>document.querySelector(q),clamp=(v,a,b)=>v<a?a:v>b?b:v,W=360,H=394,wait=ms=>new Promise(r=>setTimeout(r,ms));
 export const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 // the settings can switch off what moves inside a scan; the way in and out always moves
@@ -45,11 +45,14 @@ export async function intro(){const o=$('#intro');if(!o)return;const end=()=>o.r
     play('open');S.forEach((s,i)=>{const n=i<4?0:i<9?1:2,cap=caps[n];if(cap===i)run(s,[{opacity:1,transform:`translate(${from[n]-pos[i][0]}px,0) scale(${big})`},{opacity:1,transform:'none'}],{duration:560});else run(s,[{opacity:0,transform:`translate(${pos[cap][0]-pos[i][0]}px,0) scaleX(.2)`},{opacity:1,transform:'none'}],{duration:560,delay:40+(i-cap)*26})});
     await wait(420);play('meet');run(a,[{opacity:0,transform:'translateX(-46vw)'},{opacity:.85,transform:'none'}],{duration:620});run(b,[{opacity:0,transform:'translateX(46vw)'},{opacity:.85,transform:'none'}],{duration:620});
     await wait(560);T.play(420,k=>({light:Math.sin(k*Math.PI)*.8}));await wait(420);await run(o,[{opacity:1},{opacity:0}],{duration:420,easing:'ease'})}catch(e){console.warn('intro',e)}end()}
-// ---- loading: the tooth fills from below
-let filling=null;
-export const load={goal:0,start(){const c=$('#lt');if(!c)return;if(filling)filling.off=true;const T=filling=new Tooth(c);this.goal=0;let v=0,last=0,t0=performance.now(),flash=0;T.flash=()=>flash=performance.now();
-    const f=n=>{if(T.off||document.body.dataset.s!=='load'&&n-t0>400)return;requestAnimationFrame(f);if(n-last<(still()?300:32)||document.hidden)return;const dt=Math.min(.2,(n-last)/1000);last=n;const g=$('#bar').classList.contains('wait')?.1+.05*Math.sin(n/700):this.goal;v+=(g-v)*Math.min(1,dt*7);if(this.goal>=1&&v>.985)v=1;const k=flash?clamp((n-flash)/380,0,1):0;T.paint({level:Math.max(.02,v),t:still()?0:n/1000,dim:.55+.45*v,light:flash?Math.sin(k*Math.PI)*.7:0})};map.then(()=>requestAnimationFrame(f))},
-  to(p){this.goal=p},done(){this.goal=1;const c=$('#lt');if(still()||!c||!filling)return 0;setTimeout(()=>{play('full');filling.flash();run(c,[{transform:'scale(1)'},{transform:'scale(1.08)',offset:.4},{transform:'scale(1)'}],{duration:380,fill:'none'})},150);return 330}};
+// ---- loading: the tooth with a pen draws the lines of the logo, as far as the file has been read
+let drawing=null,TRAIL=null;
+// where the pen is when a given part of the lines is drawn: always the nearest of the places that are just being drawn
+function trail(){if(TRAIL||!M)return TRAIL;const n=110,B=Array.from({length:n},()=>[]);for(let y=0;y<H;y+=2)for(let x=0;x<W;x+=2){const p=(y*W+x)*4;if(M[p]>130)B[Math.min(n-1,M[p+1]/256*n|0)].push(x,y)}let a=W*.35,b=H*.97;const L=B.map(q=>{let m=1e9,X=a,Y=b;for(let i=0;i<q.length;i+=2){const d=(q[i]-a)**2+(q[i+1]-b)**2;if(d<m){m=d;X=q[i];Y=q[i+1]}}a=X;b=Y;return[X,Y]});return TRAIL=L}
+export const load={goal:0,start(){const c=$('#lt'),host=$('#lw');if(!c)return;if(drawing)drawing.off=true;const T=drawing=new Tooth(c);this.goal=0;host.querySelectorAll('.pal').forEach(e=>e.remove());const e=node();e.classList.add('act','pen');host.append(e);T.e=e;let v=0,last=0,px=null,py=0,flash=0;const t0=performance.now();T.flash=()=>flash=performance.now();
+    const f=n=>{if(T.off||document.body.dataset.s!=='load'&&n-t0>400)return;requestAnimationFrame(f);if(n-last<30||document.hidden)return;const dt=Math.min(.12,(n-last)/1000);last=n;const g=$('#bar').classList.contains('wait')?Math.min(.1,(n-t0)/40e3):this.goal;v+=(g-v)*Math.min(1,dt*5.5);if(this.goal>=1&&v>.985)v=1;const k=flash?clamp((n-flash)/420,0,1):0;T.paint({draw:v>=1?1.05:v,light:flash?Math.sin(k*Math.PI)*.75:0});
+      const L=trail();if(L&&!T.end){const s=c.offsetHeight/H,q=L[Math.min(L.length-1,Math.floor(v*L.length))],z=Math.max(.6,Math.min(.9,c.offsetHeight/320)),a=c.offsetLeft+q[0]*s+45.5*z,b=c.offsetTop+q[1]*s+8.1*z;if(px==null){px=a;py=b}px+=(a-px)*Math.min(1,dt*9);py+=(b-py)*Math.min(1,dt*9);T.z=z;e.style.transform=`translate(${px}px,${py}px) scale(${z})`}};map.then(()=>requestAnimationFrame(f))},
+  to(p){this.goal=p},done(){this.goal=1;const c=$('#lt'),T=drawing;if(still()||!c||!T)return 0;setTimeout(()=>{T.end=true;T.e.className='pal act free thumb';play('full');T.flash();run(T.e.firstElementChild,[{transform:'none'},{transform:'translateY(-16px) scale(.94,1.1)',offset:.4},{transform:'none'}],{duration:460,fill:'none'});run(c,[{transform:'scale(1)'},{transform:'scale(1.06)',offset:.4},{transform:'scale(1)'}],{duration:420,fill:'none'})},560);return 1050}};
 // the views come floating in, one after the other
 export function arrive(L,after=0){if(quiet())return;setTimeout(()=>play('arrive',true),after);L.forEach((e,i)=>run(e,[{opacity:0,transform:'perspective(900px) translate3d(0,46px,-220px) rotateX(-24deg)'},{opacity:1,transform:'perspective(900px) translate3d(0,0,0) rotateX(0deg)'}],{duration:620,delay:after+60+i*110,fill:'backwards'}))}
 // a card turning over
