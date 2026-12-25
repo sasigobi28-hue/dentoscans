@@ -19,12 +19,12 @@ const S={
   full:t=>{bell(t,784,.11,.7);bell(t+.1,1175,.12,1)},card:t=>{hiss(t,.25,.05,900,2600);bell(t+.08,988,.06,.6)},roll:t=>{for(let i=0;i<9;i++)hiss(t+i*.055,.06,.07+.02*(i%2),1500+i*230,2600+i*260,1.4)},
   arrive:t=>{[392,523,659,784].forEach((f,i)=>tone(t+i*.11,f*.7,f,.14,.05,'triangle'))},
   shutter:t=>{hiss(t,.035,.3,3500,1800,.7,'bandpass',.1);hiss(t+.075,.05,.24,2400,1100,.7,'bandpass',.1)},fill:t=>tone(t,300,760,.4,.05),ding:t=>bell(t,1319,.13,.8),drop:t=>tone(t,760,1140,.07,.09),
-  screw:t=>{for(let i=0;i<11;i++){hiss(t+i*.075,.03,.12,1700+i*70,1200,3,'bandpass',.1);tone(t+i*.075,190+i*9,150+i*8,.05,.06,'triangle')}tone(t+.86,300,140,.1,.16,'triangle')},
   dust:t=>{hiss(t,.8,.06,5200,2300,.8);for(let i=0;i<16;i++)tone(t+.28+Math.random()*.62,2400+Math.random()*2600,1700,.02,.028)},lid:t=>{tone(t,210,92,.12,.24,'triangle');hiss(t,.05,.13,900,400,1,'bandpass',.1)},
   snip:t=>{hiss(t,.055,.24,5600,3300,2,'bandpass',.15);tone(t,3300,2500,.04,.05,'square');hiss(t+.07,.045,.2,3900,6300,2.4,'bandpass',.1)},fall:t=>hiss(t,.55,.08,3600,900,.8),
   lock:t=>{tone(t,1500,620,.04,.2,'square');hiss(t,.04,.24,3000,1500,2,'bandpass',.1);tone(t+.04,330,170,.1,.24,'triangle');bell(t+.12,1319,.10,.9)},merge:t=>tone(t,260,820,.3,.08),
   write:t=>{for(let i=0;i<14;i++)hiss(t+i*.1,.075,.09,2600+(i%3)*500,3600-(i%2)*700,2.2)},fold:t=>hiss(t,.16,.14,1800,3800,1.2),keys:t=>{for(let i=0;i<5;i++)tone(t+i*.09,2600+i%2*500,2300,.05,.045,'square')},
   reel:t=>{hiss(t,.03,.12,2600,1700,3,'bandpass',.1);tone(t,900,700,.03,.05,'square')},hm:t=>{tone(t,250,300,.16,.13,'triangle');tone(t+.2,290,220,.26,.13,'triangle')},star:t=>{tone(t,500,1500,.24,.06);bell(t+.2,1568,.08,.7)},unstar:t=>tone(t,1100,420,.24,.07),branch:t=>{for(let i=0;i<4;i++)tone(t+i*.06,420+i*110,520+i*120,.07,.07,'triangle')},
+  step:t=>{hiss(t,.035,.07,900,500,1.4);tone(t,190,120,.05,.05,'sine')},rub:t=>{for(let i=0;i<4;i++)hiss(t+i*.13,.11,.13,1500+(i%2)*700,2300-(i%2)*800,1.1)},blow:t=>hiss(t,.42,.2,500,1700,.8),split:t=>{hiss(t,.09,.16,2600,1200,1.2);tone(t+.05,420,760,.16,.08,'triangle');tone(t+.15,560,980,.18,.07,'triangle')},
   glad:t=>{tone(t,420,760,.1,.10);bell(t+.22,1047,.07,.4);bell(t+.31,1319,.08,.5)},low:t=>{tone(t,520,330,.2,.09,'triangle');tone(t+.24,330,205,.34,.09,'triangle')},
   bye:t=>{bell(t,1047,.07,.5);bell(t+.12,784,.07,.5);bell(t+.24,523,.09,1)}};
 // inside: a sound of the scan pages, which the settings can switch off
