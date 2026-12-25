@@ -1,5 +1,5 @@
 const es=require('esbuild'),fs=require('fs'),p=require('path');const out=process.argv[2];
-(async()=>{const o={bundle:true,minify:true,write:false,format:'iife',target:'chrome80',loader:{'.wasm':'base64','.png':'dataurl'},define:{'import.meta.url':'""'},external:[],platform:'browser',alias:{fs:'./empty.js',path:'./empty.js'},absWorkingDir:__dirname};
+(async()=>{const o={bundle:true,minify:true,write:false,format:'iife',target:'chrome80',loader:{'.wasm':'base64','.png':'dataurl','.svg':'text'},define:{'import.meta.url':'""'},external:[],platform:'browser',alias:{fs:'./empty.js',path:'./empty.js'},absWorkingDir:__dirname};
 fs.writeFileSync(p.join(__dirname,'empty.js'),'module.exports={}');
 const w=await es.build({...o,entryPoints:['worker.js']});
 const wk='window.__wk=function(scope){var postMessage=function(m,t){scope.post(m,t)};'+w.outputFiles[0].text+'};\n';

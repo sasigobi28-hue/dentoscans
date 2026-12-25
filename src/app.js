@@ -1,7 +1,7 @@
 import {Vol3D} from './gl.js';
 import {makeXV,XN,NOTE} from './xv.js';
 import {guessTeeth,ROWS} from './teeth.js';
-import * as fx from './fx.js';
+import * as fx from './fx.js';import * as snd from './snd.js';import {dust,area,cut} from './erase.js';import {pal,door,peek,switches} from './pin.js';
 import {clean,noise} from './clean.js';
 import {calm as smooth} from './calm.js';
 import {makeHome} from './home.js';
@@ -64,9 +64,9 @@ async function projects(){
   let L=[];try{L=await tx('meta','readonly',t=>t.objectStore('meta').getAll())}catch(e){}
   if(pat())L=L.filter(r=>r.pat);if(!role)L=[];L.sort((a,b)=>b.used-a.used);$('#pj').hidden=!L.length;$('#s-home').classList.toggle('has',!!L.length);$('#pn').textContent=L.length||'';const P=$('#pl');P.textContent='';home.fit();
   for(const r of L){const d=document.createElement('div'),o=document.createElement('button'),i=document.createElement('img'),t=document.createElement('div'),b=document.createElement('b'),m=document.createElement('small'),m2=document.createElement('small'),x=document.createElement('button');
-    d.className='pr';o.className='o';x.className='ic x';i.src=r.thumb;i.alt='';b.textContent=r.name||'No name';m.textContent=[r.who,r.when&&'Scan '+r.when].filter(Boolean).join('  ·  ');const n=(r.meas||[]).length;m2.textContent=[(r.size/1048576).toFixed(0)+' MB',n?n+(n===1?' mark':' marks'):''].filter(Boolean).join('  ·  ');
+    d.className='pr';d.dataset.id=r.id;o.className='o';x.className='ic x';i.src=r.thumb;i.alt='';b.textContent=r.name||'No name';m.textContent=[r.who,r.when&&'Scan '+r.when].filter(Boolean).join('  ·  ');const n=(r.meas||[]).length;m2.textContent=[(r.size/1048576).toFixed(0)+' MB',n?n+(n===1?' mark':' marks'):''].filter(Boolean).join('  ·  ');
     x.setAttribute('aria-label','Delete '+(r.name||'project'));x.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg>';
-    t.append(b,m,m2);o.append(i,t);o.onclick=()=>{fx.grow(i);openProject(r)};x.onclick=()=>{$('#dt').textContent=`${r.name||'This project'} and its marks will be removed from this phone. The original scan file is not touched.`;$('#dy').onclick=async()=>{$('#del').close();await tx('meta','readwrite',q=>q.objectStore('meta').delete(r.id)).catch(()=>{});await wipe(r.id);projects()};$('#del').showModal()};d.append(o,x);P.append(d)}
+    t.append(b,m,m2);o.append(i,t);o.onclick=()=>{fx.grow(i);openProject(r)};x.onclick=()=>{$('#dt').textContent=`${r.name||'This project'} and its marks will be removed from this phone. The original scan file is not touched.`;$('#dy').onclick=async()=>{$('#del').close();const anim=fx.still()?0:cut(d,['#f6fcfb','#cfe5e3','#06383e','#8fcac5','#c79a63']),was=new Map([...P.children].map(e=>[e.dataset.id,e.getBoundingClientRect().top]));await tx('meta','readwrite',q=>q.objectStore('meta').delete(r.id)).catch(()=>{});await wipe(r.id);await anim;await projects();if(anim)for(const e of P.children){const y=was.get(e.dataset.id)-e.getBoundingClientRect().top;if(y)fx.run(e,[{transform:`translateY(${y}px)`},{transform:'none'}],{duration:380,fill:'none'})}};$('#del').showModal()};d.append(o,x);P.append(d)}
 }
 async function openProject(r){
   if(r.v===2){const me=begin(r.name||'Project');restore=r;try{
@@ -97,11 +97,11 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`;fx.load.to(clamp(f,0,1))}
-const VER='2.4';let saving=null,watch=0,beat=0;
+const VER='2.5';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
 function begin(name){$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
 let clock={};const lap=k=>{const t=performance.now();clock[k]=(t-clock.at)/1000;clock.at=t};
-function show(me,series){clearInterval(watch);if(clock.on){lap('build');clock.on=false;for(const s of series)s.read.time={find:clock.find||0,read:clock.read||0,build:clock.build}}for(const w of warm)w.then(x=>x.terminate());warm=[];step(null);gentle=false;pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);keep();if(S.three)fx.arrive(['ax','d3','sa','co'].map(k=>pane[k]).filter(e=>e.offsetWidth));if(N)N.loaded()},200+fx.load.done())}
+function show(me,series){clearInterval(watch);if(clock.on){lap('build');clock.on=false;for(const s of series)s.read.time={find:clock.find||0,read:clock.read||0,build:clock.build}}for(const w of warm)w.then(x=>x.terminate());warm=[];step(null);gentle=false;pct(1);$('#l-st').textContent='Ready';setTimeout(()=>{if(me!==job)return;busy=false;for(const w of crew)w.terminate();crew=[];worker=null;all=series;screen('view');pick(0);setBars(true);keep();{const c=!fx.still();if(c)fx.patient({name:S.meta.name||'Scan',who:S.who,when:S.when},place($('#who')));if(S.three)fx.arrive(['ax','d3','sa','co'].map(k=>pane[k]).filter(e=>e.offsetWidth),c?fx.PATIENT:0)}if(N)N.loaded()},200+fx.load.done())}
 let crew=[],warm=[];
 const poolSize=()=>clamp((navigator.hardwareConcurrency||4)-1,2,4);
 function warmUp(){if(gentle||warm.length)return;for(let i=0;i<poolSize();i++)warm.push(startWorker())}
@@ -184,7 +184,7 @@ window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.query
 function thumb(k){const c=document.createElement('canvas'),e=k==='xv'?$('#xp'):pane[k],b=box(e),s=Math.min(1,520/Math.max(b.width,1));c.width=Math.max(1,b.width*s);c.height=Math.max(1,b.height*s);const x=c.getContext('2d');x.fillStyle='#04161a';x.fillRect(0,0,c.width,c.height);try{if(k==='d3')draw3(true);const [w,h]=[c.width,c.height];for(const q of e.querySelectorAll('canvas'))if(q.width)x.drawImage(q,0,0,w,h)}catch(e){}return c}
 function leaving(){if(!S||document.body.dataset.s!=='view'||fx.still())return null;return['ax','d3','sa','co'].filter(k=>pane[k].offsetWidth).map(k=>({pic:thumb(k),at:place(pane[k])}))}
 const goal=()=>bars?place($('#down')):place($('#hm'));
-function flash(k){if(!S||fx.still())return;const e=k==='xv'?$('#xp'):pane[k];if(e.offsetWidth)fx.shot(thumb(k),place(e),goal())}
+function flash(k){if(!S)return;if(fx.quiet()){snd.play('shutter',true);return}const e=k==='xv'?$('#xp'):pane[k];if(e.offsetWidth)fx.shot(thumb(k),place(e),goal())}
 
 function pick(i){
   xv.reset();$('#th').hidden=true;$('#bl').hidden=true;S=all[i];S.cd=[0,1,2].map(a=>S.dims[S.map[a].src]);S.cs=[0,1,2].map(a=>S.sp[S.map[a].src]);
@@ -208,7 +208,7 @@ function person(){const m=S.meta;let a='';const g=/^0*(\d+)([YMWD])$/.exec(m.age
   else if(/^\d{8}$/.test(m.born)&&/^\d{8}$/.test(m.date)){const y=Math.floor((+m.date-+m.born)/10000);if(y>0&&y<130)a=y+'Y'}
   return[a,/^[MFO]$/.test(m.sex)?m.sex:''].filter(Boolean).join(' / ')}
 const home=makeHome();
-const xv=makeXV({S:()=>S,id:()=>job+'.'+all.indexOf(S),slice:at=>slice('ax',at,'x'),layout:()=>layout(),toast:t=>toast(t),touch:()=>touch(),fill:()=>fill(),loc:(e,el)=>loc(e,el),save:k=>saveX(k),pop:k=>pop(k),nerves:()=>meas.filter(q=>q.t==='nerve'&&q.pts.length),bite:()=>{if(!S.known)return null;const t=teethOf(),a=t[11],b=t[41];return a&&b?((a[2]+b[2])/2+.5)*S.cs[2]:null},look:()=>[lutV,opt.smooth].join(),
+const xv=makeXV({S:()=>S,id:()=>job+'.'+all.indexOf(S),slice:at=>slice('ax',at,'x'),layout:()=>layout(),toast:t=>toast(t),touch:()=>touch(),fill:()=>fill(),loc:(e,el)=>loc(e,el),save:k=>saveX(k),pop:k=>pop(k),dust:L=>gone(L.map(o=>{const p=place(o.el);return{x:p.left+o.x,y:p.top+o.y,c:o.c}})),nerves:()=>meas.filter(q=>q.t==='nerve'&&q.pts.length),bite:()=>{if(!S.known)return null;const t=teethOf(),a=t[11],b=t[41];return a&&b?((a[2]+b[2])/2+.5)*S.cs[2]:null},look:()=>[lutV,opt.smooth].join(),
   tidy:(v,W,H)=>{if(opt.smooth){if(S.nz==null)S.nz=noise(S);const f=S.nz/1.6;if(f>4)clean(v,W,H,f)}},grey:(v,out)=>{for(let n=0;n<v.length;n++)out[n]=lut[(v[n]<-32768?-32768:v[n]>32767?32767:v[n]|0)+32768]},
   // a tapped point joins the nerve line of its own side, in order along the arch
   nerveAt:(p,arc,mid)=>{const left=arc(p)>mid;let q=meas.find(q=>q.t==='nerve'&&q.pts.length&&(arc(q.pts[0])>mid)===left);if(!q)meas.push(q={t:'nerve',pts:[]});const i=q.pts.findIndex(o=>Math.abs(arc(o)-arc(p))<5);if(i>=0)q.pts[i]=p;else q.pts.push(p);q.pts.sort((a,b)=>arc(a)-arc(b));touch()}});
@@ -218,7 +218,7 @@ const mix=t=>{let a=0x9e3779b9,b=0x85ebca6b;for(let r=0;r<4000;r++)for(let i=0;i
 let role='';try{const v=localStorage.getItem('dento-role');role=v==='pat'?'pat':v==='doc:'+KEY?'doc':''}catch(e){}
 const pat=()=>role==='pat';
 function setRole(r){role=r;try{r?localStorage.setItem('dento-role',r==='doc'?'doc:'+KEY:r):localStorage.removeItem('dento-role')}catch(e){}document.body.classList.toggle('pat',r==='pat');document.body.classList.toggle('norole',!r);$('#chip b').textContent=r==='pat'?'Patient view':'Doctor view';$('#np').open=false;home.go(0,true);projects()}
-let focus=false,opt={lines:true,let:true,name:true,save:true,smooth:true,col:{}};try{opt=Object.assign(opt,JSON.parse(localStorage.getItem('dento')||'{}'))}catch(e){}
+let focus=false,opt={lines:true,let:true,name:true,save:true,smooth:true,anim:true,snd:true,col:{}};try{opt=Object.assign(opt,JSON.parse(localStorage.getItem('dento')||'{}'))}catch(e){}
 function names(){const n=S.meta.name||'No name';$('#v-name').textContent=opt.name?n:'Patient';$('#v-sub').textContent=opt.name?S.who:'';pane.d3.querySelector('small').textContent=opt.name?[S.meta.name,S.who.replace(' / ',' ')].filter(Boolean).join(' '):''}
 function setMax(){if(!N)try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else{const p=document.documentElement.requestFullscreen();p&&p.then(()=>screen_.orientation.lock('landscape')).catch(()=>{});setBars(false)}}catch(e){setBars(false)}else setBars(false)}
 const toSlice=()=>{if(main==='d3'){main='ax';if(S.three&&big)big=true}};
@@ -249,7 +249,7 @@ function details(){const d=info();$('#d-name').value=opt.name?d.name:'';$('#d-id
 async function full(k,quiet){const nm=vname(k);if(!quiet)flash(k);await loadMark();if(!S)return;const w=1600,h=S.three?1200:clamp(Math.round(w*S.cd[1]*S.cs[1]/(S.cd[0]*S.cs[0])),500,2200),b=await sheet(w,h,(c,x,y)=>{c.drawImage(viewShot(k,w,h),x,y,w,h)},nm);if(S)paint(k);await saveFile(b,`Dentoscans-${nm}-Full.jpg`,quiet?'':'Picture saved')}
 async function saveX(k){if(xv.on===k)flash('xv');const w=1600,cv=xv.picture(k,w);await saveFile(await sheet(w,cv.height,(c,x,y)=>c.drawImage(cv,x,y),XN[k],NOTE[k]),k==='pan'?'Dentoscans-Panoramic.jpg':k==='imp'?'Dentoscans-Implant.jpg':'Dentoscans-Ceph.jpg','Picture saved')}
 // one large picture of the four views, each drawn at full size
-async function fourIn(){if(fx.still())return;const g=place(grid),w=(g.right-g.left)/2,h=(g.bottom-g.top)/2,shown=!big&&!focus&&!xv.on&&!pat();const L=['ax','d3','sa','co'].map((k,i)=>{const x=g.left+(i===1||i===2?w:0),y=g.top+(i>1?h:0);if(shown)return{pic:thumb(k),at:place(pane[k])};const c=document.createElement('canvas'),v=viewShot(k,360,Math.round(360*h/w));c.width=v.width;c.height=v.height;c.getContext('2d').drawImage(v,0,0);return{pic:c,at:{left:x+3,top:y+3,right:x+w-3,bottom:y+h-3}}});paint('d3','ax','co','sa');await fx.four(L)}
+async function fourIn(){if(fx.quiet())return;const g=place(grid),w=(g.right-g.left)/2,h=(g.bottom-g.top)/2,shown=!big&&!focus&&!xv.on&&!pat();const L=['ax','d3','sa','co'].map((k,i)=>{const x=g.left+(i===1||i===2?w:0),y=g.top+(i>1?h:0);if(shown)return{pic:thumb(k),at:place(pane[k])};const c=document.createElement('canvas'),v=viewShot(k,360,Math.round(360*h/w));c.width=v.width;c.height=v.height;c.getContext('2d').drawImage(v,0,0);return{pic:c,at:{left:x+3,top:y+3,right:x+w-3,bottom:y+h-3}}});paint('d3','ax','co','sa');await fx.four(L)}
 async function allViews(){await fourIn();if(!S)return;const w=960,h=720,g=10,b=await sheet(2*w+g,2*h+g,(c,x0,y0)=>{['ax','d3','co','sa'].forEach((k,i)=>{const x=x0+(i%2)*(w+g),y=y0+(i>>1)*(h+g);c.drawImage(viewShot(k,w,h),x,y,w,h);vlabel(c,k,x,y,30)})},'Four views');paint('d3','ax','co','sa');await saveFile(b,'Dentoscans-Four-Views.jpg','Picture saved')}
 function railMark(){const on=S&&(xv.on==='imp'?'imp':xv.on?'views':tool==='len'&&main!=='d3'?'len':tool==='wl'&&main!=='d3'?'wl':big&&main==='d3'&&S.three?'d3':big&&S.three?'views':focus?'views':'');document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===on||b.dataset.r==='teeth'&&!$('#th').hidden));$('#lay').setAttribute('aria-pressed',focus&&!big)}
 // what changed decides how the views move: a large one flies, a new arrangement turns over like cards
@@ -414,7 +414,7 @@ function pull(p,dx,dy,t){const h=hold;if(!h)return;h.x+=dx;h.y+=dy;
 function letgo(t){const h=hold;if(!h||h.how!=='go'){hold=null;return}if(t-h.t>80||Math.abs(h.v)<.02){hold=null;return}let l=performance.now();h.v=clamp(h.v,-.35,.35);
   const f=n=>{if(hold!==h||!S)return;const dt=Math.min(40,n-l);l=n;h.v*=Math.pow(.9955,dt);if(Math.abs(h.v)<.008||!through(h.v*dt)){hold=null;return}coast=requestAnimationFrame(f)};coast=requestAnimationFrame(f)}
 function setCross(x,y){const g=geo(hk()),v=toVox(g,x,y);cur[g.p.u]=clamp(Math.round(v[0]),0,g.W-1);cur[g.p.v]=clamp(Math.round(v[1]),0,g.H-1);paintSlices();lines3()}
-let turning=0;function turnTo(y,p,centre){cancelAnimationFrame(turning);const T=2*Math.PI,a=gl.yaw,c=gl.pitch,d=((y-a+Math.PI)%T+T)%T-Math.PI,q=[gl.px,gl.py,gl.zoom],t0=performance.now(),me=S,set=k=>{gl.yaw=a+d*k;gl.pitch=c+(p-c)*k;if(centre){gl.px=q[0]*(1-k);gl.py=q[1]*(1-k);gl.zoom=q[2]+(1-q[2])*k}};if(fx.still()){set(1);paint('d3');return}
+let turning=0;function turnTo(y,p,centre){cancelAnimationFrame(turning);const T=2*Math.PI,a=gl.yaw,c=gl.pitch,d=((y-a+Math.PI)%T+T)%T-Math.PI,q=[gl.px,gl.py,gl.zoom],t0=performance.now(),me=S,set=k=>{gl.yaw=a+d*k;gl.pitch=c+(p-c)*k;if(centre){gl.px=q[0]*(1-k);gl.py=q[1]*(1-k);gl.zoom=q[2]+(1-q[2])*k}};if(fx.quiet()){set(1);paint('d3');return}
   const f=n=>{if(S!==me)return;const k=clamp((n-t0)/620,0,1);set(1-(1-k)**3);if(k===1){gl.yaw=y;gl.pitch=p}paint('d3');if(k<1)turning=requestAnimationFrame(f)};turning=requestAnimationFrame(f)}
 const toggle=k=>{main=k;big=!big;layout()};
 grid.addEventListener('click',e=>{const l=e.target.closest('[data-ls]');if(l){openList(l.closest('.pane').id.slice(2),l.dataset.ls,l);return}const b=e.target.closest('.ex,.cam,.dn');if(!b)return;const k=b.closest('.pane').id.slice(2);b.matches('.cam')?snap(k):b.matches('.dn')?full(k):toggle(k)});
@@ -487,7 +487,13 @@ document.querySelectorAll('[data-pop]').forEach(b=>b.onclick=()=>pop(popped===b.
 for(const box of document.querySelectorAll('.inks'))for(const[n,v]of INKS){const b=document.createElement('button');b.type='button';b.dataset.c=v;b.style.setProperty('--k',v);b.setAttribute('aria-label',n);b.onclick=()=>{opt.col={...opt.col,[tool]:v};try{localStorage.setItem('dento',JSON.stringify(opt))}catch(e){}const q=meas[meas.length-1];if(q&&q.t===tool)q.c=v;inks();paintSlices()};box.append(b)}
 $('#film').onclick=()=>film();
 $('#lines').onclick=()=>{lines=!lines;marks();paint('d3')};
-$('#undo').onclick=()=>{const q=meas[meas.length-1];if(q&&q.t==='nerve'&&q.pts.length>1)q.pts.pop();else meas.pop();paint('ax','co','sa','d3')};$('#nnew').onclick=()=>{nerve=null;toast('Tap to start a new line')};$('#nclr').onclick=()=>{meas=meas.filter(q=>q.t!=='nerve');nerve=null;paint('ax','co','sa','d3')};
+// erased marks fall as dust into the bin, wherever they were on the screen
+const gone=L=>{if(L.length&&!fx.quiet())dust(L,$('#s-view'));else if(L.length)snd.play('lid',true)};
+function specks(Q_){const L=[];if(!S||!S.three)return L;for(const q of Q_){if(q.t==='nerve'){for(const k of['ax','co','sa']){if(!pane[k].offsetWidth||xv.on)continue;const g=geo(k),o=place(pane[k]),P=q.pts.map(v=>toScr(g,v[g.p.u],v[g.p.v]));P.forEach((p,i)=>{const r=P[i+1]||p,n=P[i+1]?14:6;for(let j=0;j<n;j++)L.push({x:p[0]+(r[0]-p[0])*j/n,y:p[1]+(r[1]-p[1])*j/n,o,c:'#ff8a3c'})})}continue}
+    if(!q.a||!pane[q.k]||!pane[q.k].offsetWidth)continue;const g=geo(q.k),o=place(pane[q.k]),a=toScr(g,...q.a),b=toScr(g,...q.b),c=q.c||'#ffffff';for(let j=0;j<56;j++){const f=j/55;if(q.t==='area'){const t=f*2*Math.PI;L.push({x:(a[0]+b[0])/2+Math.cos(t)*(b[0]-a[0])/2,y:(a[1]+b[1])/2+Math.sin(t)*(b[1]-a[1])/2,o,c})}else L.push({x:a[0]+(b[0]-a[0])*f,y:a[1]+(b[1]-a[1])*f,o,c})}
+    for(let j=0;j<20;j++)L.push({x:(a[0]+b[0])/2+(Math.random()-.5)*44,y:Math.min(a[1],b[1])-20+(Math.random()-.5)*16,o,c})}
+  return L.map(p=>({x:p.o.left+p.x,y:p.o.top+p.y,c:p.c,k:p.x>0&&p.y>0&&p.x<p.o.right-p.o.left&&p.y<p.o.bottom-p.o.top})).filter(p=>p.k)}
+$('#undo').onclick=()=>{const q=meas[meas.length-1];if(q)gone(specks([q.t==='nerve'&&q.pts.length>1?{t:'nerve',pts:q.pts.slice(-2)}:q]));if(q&&q.t==='nerve'&&q.pts.length>1)q.pts.pop();else meas.pop();paint('ax','co','sa','d3')};$('#nnew').onclick=()=>{nerve=null;toast('Tap to start a new line')};$('#nclr').onclick=()=>{gone(specks(meas.filter(q=>q.t==='nerve')));meas=meas.filter(q=>q.t!=='nerve');nerve=null;paint('ax','co','sa','d3')};
 // save the picture of one view, with its marks
 let dl=null;if(!N&&window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{dl=d}).catch(()=>{});
 async function snap(k){
@@ -587,35 +593,37 @@ $('#star').onclick=()=>{closeList();const L=S.bms||[];if(L.some(same)){S.bms=L.f
 function marksList(){const B=$('#bl'),L=S.bms||[];B.textContent='';if(!L.length){const p=document.createElement('p');p.textContent='No bookmarks yet. Go to a place and tap the star.';B.append(p)}
   for(const b of L){const d=document.createElement('div'),o=document.createElement('button'),i=document.createElement('img'),t=document.createElement('span'),n=document.createElement('b'),m=document.createElement('small'),x=document.createElement('button');d.className='br';i.src=b.pic;i.alt='';n.textContent='Bookmark '+b.n;m.textContent=['ax','co','sa'].map(k=>PL[k].n[0]+' '+(b.cur[PL[k].s]+1)).join('  ·  ');t.append(n,m);o.append(i,t);
     o.onclick=()=>{B.hidden=true;cur=b.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));if(big||focus)main=b.k;layout();toast('Bookmark '+b.n)};
-    x.className='bx';x.setAttribute('aria-label','Delete bookmark '+b.n);x.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';x.onclick=()=>{S.bms=L.filter(q=>q!==b);starred();touch();marksList()};d.append(o,x);B.append(d)}}
+    x.className='bx';x.setAttribute('aria-label','Delete bookmark '+b.n);x.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';x.onclick=()=>{gone(area(((r,w)=>({left:w.left+d.offsetLeft,right:w.left+d.offsetLeft+d.offsetWidth,top:w.top+d.offsetTop-B.scrollTop,bottom:w.top+d.offsetTop-B.scrollTop+d.offsetHeight}))(0,place(B)),130,['#d9fffc','#35d6d6','#0f6a70','#ffffff']));S.bms=L.filter(q=>q!==b);starred();touch();marksList()};d.append(o,x);B.append(d)}}
 $('#blist').onclick=()=>{const B=$('#bl'),h=B.hidden;closeList();pop(null);B.hidden=!h;if(h)marksList()};
 document.querySelectorAll('#rail button').forEach(b=>b.onclick=()=>rail(b.dataset.r));
 $('#lay').onclick=()=>{xv.close();focus=big||lone&&!focus?focus:!focus;big=false;pop(null);layout();if(bars)setLone(focus)};$('#max').onclick=setMax;$('#hm').onclick=()=>lone&&bars?setLone(false):setBars(!bars);$('#down').onclick=downloads;
-$('#set').onclick=()=>{$('#o-lines').checked=opt.lines;$('#o-let').checked=opt.let;$('#o-name').checked=opt.name;$('#o-save').checked=opt.save;$('#o-smooth').checked=opt.smooth;$('#sets').showModal()};$('#sx').onclick=()=>$('#sets').close();
-for(const[i,k]of[['#o-lines','lines'],['#o-let','let'],['#o-name','name'],['#o-save','save'],['#o-smooth','smooth']])$(i).onchange=e=>{opt[k]=e.target.checked;try{localStorage.setItem('dento',JSON.stringify(opt))}catch(x){}names();paintSlices()};
+switches();$('#set').onclick=()=>{$('#o-lines').checked=opt.lines;$('#o-let').checked=opt.let;$('#o-name').checked=opt.name;$('#o-save').checked=opt.save;$('#o-smooth').checked=opt.smooth;$('#o-anim').checked=opt.anim;$('#o-snd').checked=opt.snd;document.querySelectorAll('#sets .sw input').forEach(i=>i.sync());$('#sets').showModal()};$('#sx').onclick=()=>$('#sets').close();
+for(const[i,k]of[['#o-lines','lines'],['#o-let','let'],['#o-name','name'],['#o-save','save'],['#o-smooth','smooth'],['#o-anim','anim'],['#o-snd','snd']])$(i).onchange=e=>{opt[k]=e.target.checked;fx.setInner(opt.anim);snd.set(opt.snd);try{localStorage.setItem('dento',JSON.stringify(opt))}catch(x){}names();paintSlices()};
 $('#rn').oninput=e=>{notes=e.target.value;touch()};$('#dform').onsubmit=e=>{e.preventDefault();S.print={name:$('#d-name').value.trim(),id:$('#d-id').value.trim(),date:$('#d-date').value.trim()};if(!opt.name)delete S.print.name;$('#det').close();touch();toast('Details saved')};$('#d-x').onclick=()=>$('#det').close();$('#d-r').onclick=()=>{S.print=null;$('#det').close();touch();details()};$('#red').onclick=()=>{$('#rep').close();details()};
 $('#rx').onclick=()=>$('#rep').close();
 $('#rg').onclick=async()=>{const b=$('#rg');b.disabled=true;b.textContent='Making PDF…';try{const f=await report($('#rn').value.trim());$('#rep').close();await saveFile(f,'Dentoscans-Report.pdf','Report saved')}catch(e){console.error(e);shot=null;toast('The report could not be made')}b.disabled=false;b.textContent='Save PDF'};
-$('#reset').onclick=()=>{meas=[];resetView()};$('#reset3').onclick=()=>{gl.reset();thr=clamp((S.thr-S.lo)/(S.hi-S.lo),.05,.92);$('#thr').value=thr*1000;$('#cut').value=0;paint('d3')};
+$('#reset').onclick=()=>{gone(specks(meas));meas=[];resetView()};$('#reset3').onclick=()=>{gl.reset();thr=clamp((S.thr-S.lo)/(S.hi-S.lo),.05,.92);$('#thr').value=thr*1000;$('#cut').value=0;paint('d3')};
 $('#ser').onchange=e=>pick(+e.target.value);
 $('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(!$('#th').hidden||S&&(xv.on||S.three&&!pat()&&(big||focus))){window.goBack();return}if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
 $('#np').addEventListener('toggle',()=>{if($('#np').open)warmUp();$('#s-home').classList.toggle('open',$('#np').open);home.fit()});
-$('#asp').onclick=()=>setRole('pat');$('#chip').onclick=()=>setRole('');
-{let wrong=0,until=0,step='in',fresh='';const D=$('#pin'),I=$('#pi'),M=$('#pm'),own=()=>{try{return localStorage.getItem('dento-pin')||''}catch(e){return''}},dots=()=>document.querySelectorAll('#pd i').forEach((e,i)=>e.classList.toggle('on',i<I.value.length)),
-  T={in:['Doctor PIN','Enter your 4 digit PIN'],old:['Change PIN','Enter your current PIN'],new:['Change PIN','Choose a new 4 digit PIN'],again:['Change PIN','Enter the new PIN once more']},
-  to=(t,m)=>{step=t;I.value='';dots();$('#pt').textContent=T[t][0];$('#ps').textContent=T[t][1];M.textContent=m||'';$('#pg').hidden=t!=='in';I.focus();fx.pal.home()},
-  no=m=>{M.textContent=m;const p=$('#pd');p.classList.remove('no');void p.offsetWidth;p.classList.add('no');fx.pal.wrong();setTimeout(()=>{I.value='';dots()},260)},
-  enter=m=>{I.disabled=true;fx.pal.right(D,()=>setRole('doc')).then(ok=>{I.disabled=false;if(D.open)D.close();else fx.pal.clean(D);if(ok)toast(m)})};D.addEventListener('close',()=>{I.disabled=false;fx.pal.clean(D)});
-$('#asd').onclick=()=>{D.showModal();to('in')};$('#pc').onclick=()=>step==='in'?D.close():to('in');$('#pd').onclick=()=>I.focus();$('#pg').onclick=()=>to('old');
-I.oninput=()=>{I.value=I.value.replace(/\D/g,'').slice(0,4);dots();if(I.value.length){fx.buzz(10);if(I.value.length<4)M.textContent=''}fx.pal.to(I.value.length);if(I.value.length<4)return;const v=I.value;
-  if(step==='new'){fresh=v;setTimeout(()=>to('again'),380);return}
-  if(step==='again'){if(v!==fresh){to('new','The two PINs were different. Try again.');return}let kept=true;try{localStorage.setItem('dento-pin',mix('own-'+v))}catch(e){kept=false}enter(kept?'PIN changed on this phone':'This browser could not keep the new PIN');return}
+$('#asp').onclick=()=>door($('#asp'),'Patient',()=>setRole('pat'));$('#chip').onclick=()=>setRole('');
+{let wrong=0,until=0,step='in',busy=false;const D=$('#pin'),I=$('#pi'),M=$('#pm'),own=()=>{try{return localStorage.getItem('dento-pin')||''}catch(e){return''}},boxes=()=>document.querySelectorAll((step==='new'?'#pd2':'#pd')+' i'),dots=()=>boxes().forEach((e,i)=>e.classList.toggle('on',i<I.value.length)),
+  T={in:['Doctor PIN','Enter your 4 digit PIN'],old:['Change PIN','Enter your current PIN'],new:['Change PIN','Choose a new 4 digit PIN']},
+  to=(t,m)=>{step=t;busy=false;I.readOnly=false;I.value='';dots();const ch=t!=='in';$('#pt').textContent=T[t][0];$('#ps').textContent=T[t][1];M.className='';M.textContent=m||'';$('#pg').hidden=ch;for(const q of['#pla','#plb','#pd2','#po'])$(q).hidden=!ch;$('#po').disabled=true;if(t!=='new')$('#pt1').hidden=true;D.classList.toggle('two',ch);I.focus();if(t!=='new'){document.querySelectorAll('#pd i,#pd2 i').forEach(e=>e.classList.remove('on'));pal.home()}},
+  no=m=>{busy=true;M.textContent=m;const p=$('#pd');p.classList.remove('no');void p.offsetWidth;p.classList.add('no');pal.wrong();setTimeout(()=>{I.value='';dots();busy=false;I.readOnly=false},fx.still()?260:470)},
+  enter=(fresh,m)=>{busy=true;I.readOnly=true;pal.right(D,()=>setRole('doc'),fresh).then(ok=>{busy=false;I.readOnly=false;if(D.open)D.close();if(ok&&m)toast(m)})};
+D.addEventListener('close',()=>{I.readOnly=false;busy=false;I.value='';pal.clean(D)});
+$('#asd').onclick=()=>door($('#asd'),'Doctor',()=>{if(!D.open)D.showModal();to('in');fx.run(D,[{opacity:0,transform:'scale(.8)'},{opacity:1,transform:'none'}],{duration:320,fill:'none'})});$('#pc').onclick=()=>step==='in'?D.close():to('in');$('#pw').onclick=()=>I.focus();$('#pg').onclick=()=>to('old');
+let had=0;I.oninput=async()=>{if(busy){return}I.value=I.value.replace(/\D/g,'').slice(0,4);const n=I.value.length,add=n>had||n===1&&had===4;had=n;dots();if(add){fx.buzz(10);snd.play('key');if(n===1)M.textContent=''}
+  if(step==='new'){$('#po').disabled=n<4;pal.blind(n);return}
+  if(add)pal.key(n);else pal.back(n);if(n<4)return;busy=true;I.readOnly=true;const v=I.value;await pal.idle();if(!D.open||I.value!==v){busy=false;I.readOnly=false;return}had=0;
   const w=Math.ceil((until-Date.now())/1000);if(w>0){no(`Wait ${w} seconds and try again.`);return}
   // the centre's PIN always lets a doctor choose a new one
   const centre=mix('tds-'+v)===KEY,mine=own(),good=mine?mix('own-'+v)===mine||step==='old'&&centre:centre;
-  if(good){wrong=0;if(step==='old')setTimeout(()=>to('new'),380);else enter('Doctor view')}
-  else{let m=mine&&centre?'You have set your own PIN. If you forgot it, tap Change PIN and enter this one there.':'That PIN is not right. Ask The Dentoscans for it.';if(++wrong%5===0){until=Date.now()+30000;m='Too many tries. Wait 30 seconds.'}no(m)}}}
-// the phone's own back button goes one step back in here before it leaves the page
+  if(good){wrong=0;if(step==='old'){to('new');document.querySelectorAll('#pd i').forEach(e=>e.classList.add('on','sc'));pal.down()}else enter(false)}
+  else{let m=mine&&centre?'You have set your own PIN. If you forgot it, tap Change PIN and enter this one there.':'That PIN is not right. Ask The Dentoscans for it.';if(++wrong%5===0){until=Date.now()+30000;m='Too many tries. Wait 30 seconds.'}no(m)}};
+const save=async()=>{const v=I.value;if(step!=='new'||busy||v.length<4)return;busy=true;I.readOnly=true;had=0;$('#po').disabled=true;let kept=true;try{localStorage.setItem('dento-pin',mix('own-'+v))}catch(e){kept=false}await pal.idle();if(kept&&!await pal.locked(D))return;enter(true,kept?'':'This browser could not keep the new PIN')};
+$('#po').onclick=save;I.onkeydown=e=>{if(e.key==='Enter')save()}}
 // a few steps are laid down with every touch: a browser skips steps that were made without one
 if(!N&&top===self){const at=()=>history.state&&history.state.dento||0,arm=()=>{try{for(let i=at()+1;i<=5;i++)history.pushState({dento:i},'')}catch(e){}};addEventListener('pointerup',()=>{if(role||document.querySelector('dialog[open]'))arm()});
   addEventListener('popstate',()=>{const n=at();if(!window.goBack()&&n)history.go(-n)})}
@@ -642,6 +650,6 @@ for(const f of[$('#file'),$('#file2'),$('#dir'),$('#dir2')]){
 }
 $('#home').onclick=()=>{screen('home')};
 let calm3=0;new ResizeObserver(()=>{closeList();if(S){paint('ax','co','sa');clearTimeout(calm3);calm3=setTimeout(()=>paint('d3'),Math.max(90,gliding-performance.now()))}}).observe(grid);
-for(const q of['#sv','#sv2'])$(q).onclick=()=>saveNow($(q));fx.sea(()=>home.o);fx.intro();
-window.__t={home,fx,xv,get teeth(){return teethOf()},get bms(){return S.bms},get S(){return S},get cur(){return cur},get meas(){return meas},get wl(){return[lo,hi]},slice:k=>{const o=slice(k),d=o.im.data,r=[];for(let i=0;i<d.length;i+=4)r.push(d[i]);return r},gl};
+for(const q of['#sv','#sv2'])$(q).onclick=()=>saveNow($(q));fx.setInner(opt.anim);snd.set(opt.snd);fx.sea(()=>home.o);fx.intro();peek(()=>document.body.dataset.s==='home'&&home.o<.05&&!$('#np').open&&!$('#intro'));
+window.__t={home,fx,snd,xv,get teeth(){return teethOf()},get bms(){return S.bms},get S(){return S},get cur(){return cur},get meas(){return meas},get wl(){return[lo,hi]},slice:k=>{const o=slice(k),d=o.im.data,r=[];for(let i=0;i<d.length;i+=4)r.push(d[i]);return r},gl};
 screen('home');setRole(role);N&&N.ready();
