@@ -3,7 +3,7 @@
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 export const HALF=72,UP=46,DOWN=46;
 // how one step along x, y or z moves inside the stored slices
-function walk(S){const A=[0,0,0],K=[0,0,0];let B=0,K0=0;for(let a=0;a<3;a++){const m=S.map[a],g=m.flip?-1:1,e=m.flip?S.cd[a]-1:0;if(m.src===2){K[a]=g;K0+=e}else{const w=m.src?S.w:1;A[a]=g*w;B+=e*w}}return{A,K,B,K0}}
+export function walk(S){const A=[0,0,0],K=[0,0,0];let B=0,K0=0;for(let a=0;a<3;a++){const m=S.map[a],g=m.flip?-1:1,e=m.flip?S.cd[a]-1:0;if(m.src===2){K[a]=g;K0+=e}else{const w=m.src?S.w:1;A[a]=g*w;B+=e*w}}return{A,K,B,K0}}
 // the tooth arch: the parabola that has bright teeth on it and little brightness just inside and outside
 export function findArch(S){
   const{A,K,B,K0}=walk(S),sl=S.slices,[cx,cy,cz]=S.cs,X=Math.floor(S.cd[0]*cx),Y=Math.floor(S.cd[1]*cy),Z=Math.floor(S.cd[2]*cz),H=3,nz=Math.floor(Z/H),W=X;
