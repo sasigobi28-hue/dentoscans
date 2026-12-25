@@ -1,7 +1,7 @@
 import {Vol3D} from './gl.js';
 import {makeXV,XN,NOTE} from './xv.js';
 import {guessTeeth,ROWS} from './teeth.js';
-import * as fx from './fx.js';import * as snd from './snd.js';import {dust,area} from './erase.js';import {pal,door,peek,switches} from './pin.js';import {goOut,leavingNow,copy,post,filmer,oops,rub,split,join} from './scenes.js';
+import * as fx from './fx.js';import * as snd from './snd.js';import {dust,area} from './erase.js';import {pal,door,peek,switches} from './pin.js';import {goOut,leavingNow,copy,post,filmer,oops,rub,split,join} from './scenes.js';import {sprouts} from './sprout.js';
 import {clean,noise} from './clean.js';
 import {calm as smooth} from './calm.js';
 import {makeHome} from './home.js';
@@ -120,7 +120,7 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`;fx.load.to(clamp(f,0,1))}
-const VER='2.7';let saving=null,watch=0,beat=0;
+const VER='2.8';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
 function begin(name){lift();$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
 let clock={};const lap=k=>{const t=performance.now();clock[k]=(t-clock.at)/1000;clock.at=t};
@@ -202,8 +202,8 @@ window.openScan=async(url,name,size,low,files,lead,again)=>{
     if(!got)throw 0;if(pn)await flush();w.ask({t:'chunk',d:new Uint8Array(0),last:true});
   }catch(e){if(live()&&document.body.dataset.s==='load'){if(e)console.warn('open',e);fail('read')}}
 };
-{const np=$('#np'),sm=np.querySelector('summary'),C=[$('#open'),$('#openf')],mid=$('#npm');let b=null,busy=false;const shut=async()=>{if(!np.open||busy)return;busy=true;if(b)await join(b,C,mid);np.open=false;mid.textContent='';busy=false};np.shut=shut;
-sm.addEventListener('click',e=>{e.preventDefault();if(busy)return;if(np.open){shut();return}b=sm.getBoundingClientRect();np.open=true;home.fit();b={left:np.getBoundingClientRect().left,top:np.getBoundingClientRect().top,width:b.width,height:b.height};split(true,b,C,mid)});
+{const np=$('#np'),sm=np.querySelector('summary'),C=[$('#open'),$('#openf')],mid=$('#npm'),fold=v=>{np.open=v;$('#s-home').classList.toggle('open',v);home.fit()};let busy=false;const shut=async()=>{if(!np.open||busy)return;busy=true;try{await join(()=>fold(false),sm,C,mid)}finally{busy=false}};np.shut=shut;
+sm.addEventListener('click',e=>{e.preventDefault();if(busy)return;if(np.open)shut();else split(()=>fold(true),sm,C,mid)});
 addEventListener('pointerdown',e=>{if(np.open&&!e.target.closest('#np,#pj,#chip'))shut()},true);mid.onclick=()=>shut()}
 window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){if(d.id==='pin')$('#pc').click();else d.close();return true}if(b==='home'){if($('#np').open){$('#np').shut();return true}if(home.goal){home.go(0);return true}if(leavingNow())return true;if(role){exit();return true}return false}if(b==='view'&&!$('#th').hidden){chart(null);return true}if(b==='view'&&xv.on){xv.close();layout();return true}if(b==='view'&&big&&S.three&&!pat()){big=false;layout();return true}if(b==='view'&&focus&&S.three&&!pat()){focus=false;layout();setLone(false);return true}if(b==='view'&&!bars){setBars(true);return true}if(offering)offering.finish();const bye=leaving(),tn=turned;job++;for(const w of crew)w.terminate();crew=[];worker=null;busy=false;if(S&&saving)saving.last=state();if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();if(bye)fx.leave(bye,tn);return true};
 // small copies of what is on the screen, for the pictures that fly
@@ -264,7 +264,9 @@ function head(c,W,k){const d=info();c.fillStyle=INK;c.textBaseline='alphabetic';
   c.textAlign='center';c.font=`${46*k}px W,serif`;c.fillText('The Dentoscans',W/2,120*k);c.fillStyle=SOFT;c.font=`500 ${24*k}px Dento,sans-serif`;c.fillText('See Well.. Treat Better..!',W/2,157*k)}
 // the logo stands beside the centre's name, the two together in the middle
 function foot(c,W,y,k){const a='The Dentoscans - Maxillofacial Imaging Center',b='Gobichettipalayam - 9940170888';c.textBaseline='alphabetic';c.font=`650 ${33*k}px Dento,sans-serif`;const w=c.measureText(a).width,l=mark?100*k:0,g=mark?26*k:0,x=(W-w-l-g)/2,m=x+l+g+w/2;if(mark)c.drawImage(mark,x,y+31*k,l,l*300/274);c.fillStyle=INK;c.textAlign='center';c.fillText(a,m,y+79*k);c.fillText(b,m,y+124*k)}
-async function sheet(w,h,draw,angle,note){await loadMark();const k=w/1600,W=Math.round(w+80*k),o=document.createElement('canvas'),t=Math.round(TOP*k);o.width=W;const low=note?46*k:0;o.height=t+h+Math.round(LOW*k+low);const c=o.getContext('2d');c.fillStyle=PAPER;c.fillRect(0,0,o.width,o.height);await draw(c,Math.round(40*k),t);head(c,W,k);c.fillStyle=INK;if(note){c.fillStyle='#ffd98a';fit(c,note,W/2,t+h+38*k,W-80*k,27*k,'center');c.fillStyle=INK}fit(c,angle,40*k,t+h+42*k+low,W*.4,31*k,'left');foot(c,W,t+h+20*k+low,k);return new Promise(f=>o.toBlob(f,'image/jpeg',.93))}
+// the name lies lightly and level over every picture that leaves the viewer (over each view, where there are four)
+function stamp(c,x,y,w,h){c.save();c.textAlign='center';c.textBaseline='middle';const z=Math.min(w*.088,h*.17);c.font=z+'px W,serif';c.lineJoin='round';c.lineWidth=Math.max(1.500,z*.022);c.strokeStyle='rgba(0,25,28,.34)';c.strokeText('The Dentoscans',x+w/2,y+h/2);c.fillStyle='rgba(255,255,255,.27)';c.fillText('The Dentoscans',x+w/2,y+h/2);c.restore()}
+async function sheet(w,h,draw,angle,note){await loadMark();const k=w/1600,W=Math.round(w+80*k),o=document.createElement('canvas'),t=Math.round(TOP*k);o.width=W;const low=note?46*k:0;o.height=t+h+Math.round(LOW*k+low);const c=o.getContext('2d');c.fillStyle=PAPER;c.fillRect(0,0,o.width,o.height);for(const r of await draw(c,Math.round(40*k),t)||[[Math.round(40*k),t,w,h]])stamp(c,...r);head(c,W,k);c.fillStyle=INK;if(note){c.fillStyle='#ffd98a';fit(c,note,W/2,t+h+38*k,W-80*k,27*k,'center');c.fillStyle=INK}fit(c,angle,40*k,t+h+42*k+low,W*.4,31*k,'left');foot(c,W,t+h+20*k+low,k);return new Promise(f=>o.toBlob(f,'image/jpeg',.93))}
 const views=()=>S.three?['ax','co','sa','d3']:['ax'],vname=k=>k==='d3'?'3D':S.three?PL[k].n:{PX:'OPG',DX:'X-ray',CR:'X-ray',IO:'Intraoral'}[S.mod]||'Image',vlabel=(c,k,x,y,px)=>{if(!S.three)return;c.textAlign='left';c.fillStyle=k==='d3'?'#8fb4ff':PL[k].c;c.font=`650 ${px}px Dento,sans-serif`;c.fillText(vname(k),x+px*.6,y+px*1.4)};
 function downloads(){if(pat()&&S.three)return menu('down',$('#down'),[['3D picture',0,()=>full('d3')],...(gl.ok?[['Turning 3D video',0,()=>film()]]:[])]);menu('down',$('#down'),[...(S.three?[['All four in one picture',0,allViews],['Four separate pictures',0,async()=>{await fourIn();if(!S)return;const L=[];for(const k of views())L.push(await full(k,true));offer(L.filter(Boolean))}]]:[]),...views().map(k=>[vname(k)+' picture',0,()=>full(k)]),...(S.three?['pan','ceph',].map(k=>[XN[k]+' picture',0,()=>saveX(k)]):[]),...(S.three&&gl.ok?[['Turning 3D video',0,()=>film()]]:[]),['Report PDF',0,()=>rail('rep')],['Edit name, ID, date',0,details]])}
 function details(){const d=info();$('#d-name').value=opt.name?d.name:'';$('#d-id').value=d.id;$('#d-date').value=d.date;$('#det').showModal()}
@@ -273,7 +275,7 @@ async function full(k,quiet){const nm=vname(k);if(!quiet)flash(k);await loadMark
 async function saveX(k){if(xv.on===k)flash('xv');const w=1600,cv=xv.picture(k,w);offer([{blob:await sheet(w,cv.height,(c,x,y)=>c.drawImage(cv,x,y),XN[k],NOTE[k]),name:k==='pan'?'Dentoscans-Panoramic.jpg':'Dentoscans-Ceph.jpg',label:XN[k]}])}
 // one large picture of the four views, each drawn at full size
 async function fourIn(){if(fx.quiet())return;const g=place(grid),w=(g.right-g.left)/2,h=(g.bottom-g.top)/2,shown=!big&&!focus&&!xv.on&&!pat();const L=['ax','d3','sa','co'].map((k,i)=>{const x=g.left+(i===1||i===2?w:0),y=g.top+(i>1?h:0);if(shown)return{pic:thumb(k),at:place(pane[k])};const c=document.createElement('canvas'),v=viewShot(k,360,Math.round(360*h/w));c.width=v.width;c.height=v.height;c.getContext('2d').drawImage(v,0,0);return{pic:c,at:{left:x+3,top:y+3,right:x+w-3,bottom:y+h-3}}});paint('d3','ax','co','sa');await fx.four(L)}
-async function allViews(){await fourIn();if(!S)return;const w=960,h=720,g=10,b=await sheet(2*w+g,2*h+g,(c,x0,y0)=>{['ax','d3','co','sa'].forEach((k,i)=>{const x=x0+(i%2)*(w+g),y=y0+(i>>1)*(h+g);c.drawImage(viewShot(k,w,h),x,y,w,h);vlabel(c,k,x,y,30)})},'Four views');paint('d3','ax','co','sa');offer([{blob:b,name:'Dentoscans-Four-Views.jpg',label:'Four views'}])}
+async function allViews(){await fourIn();if(!S)return;const w=960,h=720,g=10,b=await sheet(2*w+g,2*h+g,(c,x0,y0)=>{['ax','d3','co','sa'].forEach((k,i)=>{const x=x0+(i%2)*(w+g),y=y0+(i>>1)*(h+g);c.drawImage(viewShot(k,w,h),x,y,w,h);vlabel(c,k,x,y,30)});return[0,1,2,3].map(i=>[x0+(i%2)*(w+g),y0+(i>>1)*(h+g),w,h])},'Four views');paint('d3','ax','co','sa');offer([{blob:b,name:'Dentoscans-Four-Views.jpg',label:'Four views'}])}
 function railMark(){const on=S&&(xv.on?'views':tool==='len'&&main!=='d3'?'len':tool==='wl'&&main!=='d3'?'wl':big&&main==='d3'&&S.three?'d3':big&&S.three?'views':focus?'views':'');document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===on||b.dataset.r==='teeth'&&!$('#th').hidden));$('#lay').setAttribute('aria-pressed',focus&&!big)}
 // what changed decides how the views move: a large one flies, a new arrangement turns over like cards
 let lay={};function travel(R){const mode=xv.on?'x'+xv.on:big?'big':focus?'focus':'four',o=lay;lay={S,mode,main};if(o.S!==S||!S.three||pat()||document.body.dataset.s!=='view')return;const seen=['ax','d3','sa','co'].map(k=>pane[k]).filter(e=>e.offsetWidth);
@@ -420,18 +422,19 @@ const loc=(e,el)=>{const o=place(el||pane[hk()]),x=turned?e.clientY:e.clientX,y=
 function two(){const[a,b]=[...pts.values()];return{d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2}}
 // in the layout with small side pictures the finger works on the picture it touches; a tap makes that one large
 let hot='';const hk=()=>hot||main,tl=()=>hot?'cross':tool;
-// one finger, anywhere on a picture: the lines go along with it and all the other views show that place at once. A tap brings the lines there.
+// one finger, anywhere on a picture: the lines stand under it and all the other views show that place at once. A tap brings the lines there.
 // Only when one view fills the screen does a pull go through its slices
-// after every step an enlarged view moves so that the place stays in its middle (from: the view under the finger, which moves only near its edge)
-function follow(from){if(!S||!S.three)return;for(const k of['ax','co','sa']){const v=view[k];if(v.z<=1.02||v.split>1)continue;const b=box(pane[k]);if(!b.width)continue;const g=geo(k),[x,y]=toScr(g,cur[g.p.u],cur[g.p.v]),W=g.W*g.su*g.s,H=g.H*g.sv*g.s,lx=Math.max(0,(W-b.width)/2),ly=Math.max(0,(H-b.height)/2);let dx=b.width/2-x,dy=b.height/2-y;
-  if(k===from){const m=.16,e=(p,n)=>p<n*m?n*m-p:p>n*(1-m)?n*(1-m)-p:0;dx=e(x,b.width);dy=e(y,b.height)}if(dx)v.x=dx>0?Math.min(v.x+dx,Math.max(v.x,lx)):Math.max(v.x+dx,Math.min(v.x,-lx));if(dy)v.y=dy>0?Math.min(v.y+dy,Math.max(v.y,ly)):Math.max(v.y+dy,Math.min(v.y,-ly))}}
+// after every step an enlarged view moves so that the place stays in its middle (from: the view under the finger, which stays)
+function follow(from){if(!S||!S.three)return;for(const k of['ax','co','sa']){const v=view[k];if(k===from||v.z<=1.02||v.split>1)continue;const b=box(pane[k]);if(!b.width)continue;const g=geo(k),[x,y]=toScr(g,cur[g.p.u],cur[g.p.v]),W=g.W*g.su*g.s,H=g.H*g.sv*g.s,lx=Math.max(0,(W-b.width)/2),ly=Math.max(0,(H-b.height)/2);const dx=b.width/2-x,dy=b.height/2-y;if(dx)v.x=dx>0?Math.min(v.x+dx,Math.max(v.x,lx)):Math.max(v.x+dx,Math.min(v.x,-lx));if(dy)v.y=dy>0?Math.min(v.y+dy,Math.max(v.y,ly)):Math.max(v.y+dy,Math.min(v.y,-ly))}}
 const joint=from=>{follow(from);paintSlices();lines3()};
 let hold=null,coast=0;const lines3=()=>{if(!S||pane.d3.hidden)return;const b=box(pane.d3);if(b.width&&lines)overlay(b,devicePixelRatio||1)};
 function through(d){const a=PL[hk()].s,o=cur[a];hold.acc+=d;const n=Math.trunc(hold.acc);if(!n)return true;hold.acc-=n;cur[a]=clamp(o+n,0,S.cd[a]-1);if(cur[a]===o)return false;go_();joint(hk());return true}
 const pace=()=>clamp(S.cd[PL[hk()].s]/(Math.max(box(pane[hk()]).height,230)*1.25),.12,1.3);
 function pull(p,dx,dy,t){const h=hold;if(!h)return;h.x+=dx;h.y+=dy;
-  if(!h.how){if(Math.hypot(h.x,h.y)<(h.all?3:6))return;if(h.all){h.how='all';const g=geo(hk());h.at=[cur[g.p.u],cur[g.p.v]];h.x=h.y=0;return}const side=Math.abs(h.x)>Math.abs(h.y);h.how=h.nx&&h.ny?'both':side&&h.nx?'x':!side&&h.ny?'y':side&&view[hk()].z>1?'pan':'go';dy=h.y;dx=h.x}
-  if(h.how==='all'){const g=geo(hk()),a=toVox(g,0,0),b=toVox(g,dx,dy),n=[g.W-1,g.H-1],o=[cur[g.p.u],cur[g.p.v]];h.at=h.at.map((v,i)=>clamp(v+b[i]-a[i],0,n[i]));cur[g.p.u]=Math.round(h.at[0]);cur[g.p.v]=Math.round(h.at[1]);if(o[0]!==cur[g.p.u]||o[1]!==cur[g.p.v]){go_();joint(hk())}}
+  if(!h.how){if(Math.hypot(h.x,h.y)<(h.all?3:6))return;if(h.all){h.how='all';dx=dy=0}else{const side=Math.abs(h.x)>Math.abs(h.y);h.how=h.nx&&h.ny?'both':side&&h.nx?'x':!side&&h.ny?'y':side&&view[hk()].z>1?'pan':'go';dy=h.y;dx=h.x}}
+  if(h.how==='all'){const g=geo(hk()),v=toVox(g,...p),a=g.p.s,o=cur+'';cur[g.p.u]=clamp(Math.round(v[0]),0,g.W-1);cur[g.p.v]=clamp(Math.round(v[1]),0,g.H-1);
+    // up and down also goes through the slices of this view; sideways leaves its slice as it is
+    if(Math.abs(dy)>Math.abs(dx)){h.acc-=dy*pace()*.6;const n=Math.trunc(h.acc);if(n){h.acc-=n;cur[a]=clamp(cur[a]+n,0,S.cd[a]-1)}}if(o!==cur+''){go_();joint(hk())}}
   else if(h.how==='go'){const dt=Math.max(1,t-h.t);h.v=h.v*.6+(-dy*pace()/dt)*.4;h.t=t;through(-dy*pace())}
   else if(h.how==='pan')zoomAt(1,0,0,dx,0);
   else{const g=geo(hk()),c=toScr(g,cur[g.p.u],cur[g.p.v]);setCross(h.how==='y'?c[0]:p[0],h.how==='x'?c[1]:p[1])}}
@@ -634,9 +637,10 @@ document.querySelectorAll('#rail button').forEach(b=>b.onclick=()=>rail(b.datase
 $('#lay').onclick=()=>{xv.close();focus=big||lone&&!focus?focus:!focus;big=false;pop(null);layout();if(bars)setLone(focus)};$('#max').onclick=setMax;$('#hm').onclick=()=>lone&&bars?setLone(false):setBars(!bars);$('#down').onclick=downloads;
 switches();$('#set').onclick=()=>{$('#o-lines').checked=opt.lines;$('#o-let').checked=opt.let;$('#o-name').checked=opt.name;$('#o-save').checked=opt.save;$('#o-smooth').checked=opt.smooth;$('#o-anim').checked=opt.anim;$('#o-snd').checked=opt.snd;document.querySelectorAll('#sets .sw input').forEach(i=>i.sync());$('#sets').showModal()};$('#sx').onclick=()=>$('#sets').close();
 for(const[i,k]of[['#o-lines','lines'],['#o-let','let'],['#o-name','name'],['#o-save','save'],['#o-smooth','smooth'],['#o-anim','anim'],['#o-snd','snd']])$(i).onchange=e=>{opt[k]=e.target.checked;fx.setInner(opt.anim);snd.set(opt.snd);try{localStorage.setItem('dento',JSON.stringify(opt))}catch(x){}names();paintSlices()};
-$('#rn').oninput=e=>{notes=e.target.value;touch()};$('#dform').onsubmit=e=>{e.preventDefault();S.print={name:$('#d-name').value.trim(),id:$('#d-id').value.trim(),date:$('#d-date').value.trim()};if(!opt.name)delete S.print.name;$('#det').close();touch();toast('Details saved')};$('#d-x').onclick=()=>$('#det').close();$('#d-r').onclick=()=>{S.print=null;$('#det').close();touch();details()};$('#red').onclick=()=>{$('#rep').close();details()};
+$('#rn').oninput=e=>{notes=e.target.value;touch()};$('#dform').onsubmit=e=>{e.preventDefault();S.print={name:$('#d-name').value.trim(),id:$('#d-id').value.trim(),date:$('#d-date').value.trim()};if(!opt.name)delete S.print.name;$('#det').close();touch();toast('Details saved')};$('#d-x').onclick=()=>$('#det').close();$('#d-r').onclick=()=>{S.print=null;$('#det').close();touch();details()};// the details were opened from the report: back to it when they are done
+let fromRep=false;$('#red').onclick=()=>{notes=$('#rn').value;fromRep=true;$('#rep').close();details()};$('#det').addEventListener('close',()=>{if(!fromRep||$('#det').open)return;fromRep=false;if(S&&document.body.dataset.s==='view')rail('rep')});
 $('#rx').onclick=()=>$('#rep').close();
-$('#rg').onclick=async()=>{const b=$('#rg');b.disabled=true;b.textContent='Making PDF…';try{const t=$('#rn').value.trim(),go=()=>new Promise(r=>setTimeout(r,fx.quiet()?0:420)).then(()=>report(t));$('#rep').close();const f=await post(go(),goal());await saveFile(f,'Dentoscans-Report.pdf','Report saved')}catch(e){console.error(e);shot=null;toast('The report could not be made')}b.disabled=false;b.textContent='Save PDF'};
+$('#rg').onclick=async()=>{const b=$('#rg');b.disabled=true;b.textContent='Making PDF…';try{const t=$('#rn').value.trim(),go=()=>report(t);$('#rep').close();const f=await post(go,goal());await saveFile(f,'Dentoscans-Report.pdf','Report saved')}catch(e){console.error(e);shot=null;toast('The report could not be made')}b.disabled=false;b.textContent='Save PDF'};
 $('#reset').onclick=()=>{gone(specks(meas));meas=[];resetView()};$('#reset3').onclick=()=>{gl.reset();thr=clamp((S.thr-S.lo)/(S.hi-S.lo),.05,.92);$('#thr').value=thr*1000;$('#cut').value=0;paint('d3')};
 $('#ser').onchange=e=>pick(+e.target.value);
 $('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(!$('#th').hidden||S&&(xv.on||S.three&&!pat()&&(big||focus))){window.goBack();return}if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
@@ -685,6 +689,6 @@ for(const f of[$('#file'),$('#file2'),$('#dir'),$('#dir2')]){
 }
 $('#home').onclick=()=>{screen('home')};
 let calm3=0;new ResizeObserver(()=>{closeList();if(S){paint('ax','co','sa');clearTimeout(calm3);calm3=setTimeout(()=>paint('d3'),Math.max(90,gliding-performance.now()))}}).observe(grid);
-for(const q of['#sv','#sv2'])$(q).onclick=()=>saveNow($(q));fx.setInner(opt.anim);snd.set(opt.snd);fx.sea(()=>home.o);fx.intro();peek(()=>document.body.dataset.s==='home'&&home.o<.05&&!$('#np').open&&!$('#intro'));
+for(const q of['#sv','#sv2'])$(q).onclick=()=>saveNow($(q));sprouts();fx.setInner(opt.anim);snd.set(opt.snd);fx.sea(()=>home.o);fx.intro();peek(()=>document.body.dataset.s==='home'&&home.o<.05&&!$('#np').open&&!$('#intro'));
 window.__t={home,fx,snd,xv,get teeth(){return teethOf()},get bms(){return S.bms},get S(){return S},get cur(){return cur},get meas(){return meas},get wl(){return[lo,hi]},slice:k=>{const o=slice(k),d=o.im.data,r=[];for(let i=0;i<d.length;i+=4)r.push(d[i]);return r},gl};
 screen('home');setRole(role);N&&N.ready();
