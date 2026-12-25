@@ -1,3 +1,4 @@
+import {calm} from './calm.js';
 import {Unzip,UnzipInflate,unzipSync,inflateSync} from 'fflate';
 import dicomParser from 'dicom-parser';
 import {Decoder as JLL} from 'jpeg-lossless-decoder-js';
@@ -184,6 +185,7 @@ function finish(s){
       if(flat){const A=m[Z.sl[2*z]],B=m[Z.sl[2*z+1]],y0=Y.at[2*y],y1=Y.at[2*y+1],xa=X.at;for(let x=0,e=2*td[0];x<e;x+=2){const a=xa[x],b=xa[x+1],v=(A[y0+a]+A[y0+b]+A[y1+a]+A[y1+b]+B[y0+a]+B[y0+b]+B[y1+a]+B[y1+b])*kk-base;t[o++]=v<0?0:v>255?255:v}}
       else for(let x=0;x<td[0];x++){let sum=0;for(let c=0;c<8;c++){const i=2*x+(c&1),j=2*y+(c>>1&1),l=2*z+(c>>2);sum+=m[X.sl[i]+Y.sl[j]+Z.sl[l]][X.at[i]+Y.at[j]+Z.at[l]]}const v=sum*kk-base;t[o++]=v<0?0:v>255?255:v}
     }
+    calm(t,td,out);
     out.tex=t;out.td=td;out.size=cd.map((d,a)=>d*cs[a]);
   }
   return out;
