@@ -26,6 +26,7 @@
     "dicom-parser": "^1.8.21",
     "esbuild": "^0.28.2",
     "fflate": "^0.8.4",
-    "jpeg-lossless-decoder-js": "^2.1.2"
+    "jpeg-lossless-decoder-js": "^2.1.2",
+    "mp4-muxer": "^5.2.2"
   }
 }

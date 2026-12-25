@@ -1,4 +1,7 @@
 import {Vol3D} from './gl.js';
+import {makeXV,XN,NOTE} from './xv.js';
+import {guessTeeth,ROWS} from './teeth.js';
+import {Muxer,ArrayBufferTarget} from 'mp4-muxer';
 const screen_=window.screen,$=s=>document.querySelector(s),clamp=(v,a,b)=>v<a?a:v>b?b:v,N=window.Native;
 const ERR={password:['This ZIP has a password. Ask the centre for one without a password.'],
 rar:['This is a RAR or 7z file. The scan must be sent as a ZIP.'],
@@ -18,7 +21,7 @@ if(!gl.ok)pane.d3.classList.add('nogl');
 
 // the viewer is always sideways: on an upright phone the page turns itself
 let turned=false;const VW=()=>turned?innerHeight:innerWidth,VH=()=>turned?innerWidth:innerHeight;
-function turn(){const b=document.body,s=b.dataset.s;turned=!N&&innerHeight>innerWidth&&(s==='view'||s==='load');b.classList.toggle('turn',turned);b.style.setProperty('--vh',innerHeight+'px');b.style.setProperty('--vw',innerWidth+'px');b.classList.toggle('w8',VW()<790);b.classList.toggle('w7',VW()<700)}
+function turn(){const b=document.body,s=b.dataset.s;turned=!N&&innerHeight>innerWidth&&(s==='view'||s==='load');b.classList.toggle('turn',turned);b.style.setProperty('--vh',innerHeight+'px');b.style.setProperty('--vw',innerWidth+'px');b.classList.toggle('w8',VW()<790);b.classList.toggle('w7',VW()<730);b.classList.toggle('h5',VH()<356)}
 addEventListener('resize',()=>{turn();if(S)paint('d3','ax','co','sa')});
 // sizes and places inside the viewer, whichever way it is turned
 const box=e=>({width:e.clientWidth,height:e.clientHeight});
@@ -27,12 +30,12 @@ function place(e){let x=0,y=0,q=e;while(q&&q.id!=='s-view'){x+=q.offsetLeft;y+=q
 let picked=null,project=null,restore=null,open_=null,notes='',dbp=null;
 const db=()=>dbp=dbp||new Promise((ok,no)=>{const r=indexedDB.open('dentoscans',1);r.onupgradeneeded=()=>{r.result.createObjectStore('meta',{keyPath:'id'});r.result.createObjectStore('data')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=async(st,mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction(st,mode),q=f(t);t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error||new Error('storage'))})};
-const state=()=>({print:S&&S.print||null,meas:meas.filter(q=>q!==mq),notes,cur:[...cur],used:Date.now()});
+const state=()=>({print:S&&S.print||null,arch:xv.state(),teeth:S&&S.teeth||null,meas:meas.filter(q=>q!==mq),notes,cur:[...cur],used:Date.now()});
 async function autosave(){
   open_=null;notes='';const me=S,set=all,back=restore;restore=null;const id=[S.study,S.read.slices,S.meta.id,S.meta.name].join('|'),run=saving={stop:false};
   try{
     const old=back||await tx('meta','readonly',t=>t.objectStore('meta').get(id));if(S!==me)return;
-    if(old){open_=old;notes=old.notes||'';S.print=old.print||null;if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();if(old.v===2)return}
+    if(old){open_=old;notes=old.notes||'';S.print=old.print||null;xv.restore(old.arch);S.teeth=old.teeth||S.teeth;if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();if(old.v===2)return}
     if(!opt.save||!$('#one').hidden)return;
     await new Promise(r=>setTimeout(r,1200));if(run.stop||S!==me)return; // let the first picture settle
     const v=S.three?'d3':'ax',c=viewShot(v,360,240),thumb=c.toDataURL('image/jpeg',.8);paint(v);
@@ -66,7 +69,9 @@ async function openProject(r){
       await Promise.all([get(),get(),get()]);if(me===job)show(me,out)}catch(e){console.warn('project',e);if(me===job)fail('saved')}return}
   let b;try{b=await tx('data','readonly',t=>t.objectStore('data').get(r.id))}catch(e){}if(!b){screen('load');fail('read');return}
   project=r;const nm=r.name||'Project';if(r.lens.length===1){picked=b;openScan('',nm,b.size,false)}else{let o=0;openScan('',nm,0,false,r.lens.map(n=>{const c=b.slice(o,o+n);o+=n;return c}))}}
-let bars=false;function setBars(v){bars=v;closeList();document.body.classList.toggle('nobar',!v);$('#hm').setAttribute('aria-expanded',v)}
+let bars=false;let gliding=0;const rect=g=>[g.offsetLeft,g.offsetTop,g.offsetWidth,g.offsetHeight];
+function setBars(v){const g=$('#grid'),a=rect(g);bars=v;closeList();document.body.classList.toggle('nobar',!v);const b=rect(g);
+  if(a[2]&&b[2]&&a[2]!==b[2]&&g.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){gliding=performance.now()+640;g.animate([{transform:`translate(${a[0]-b[0]}px,${a[1]-b[1]}px) scale(${a[2]/b[2]},${a[3]/b[3]})`},{transform:'none'}],{duration:620,easing:'cubic-bezier(.22,.9,.24,1)'})}$('#hm').setAttribute('aria-expanded',v)}
 function screen(s){document.body.dataset.s=s;if(s!=='home')$('#np').open=false;if(s!=='view'){$('#one').hidden=true;document.body.classList.add('nobar')}turn();N&&N.bars(s!=='view'&&s!=='load')}
 let where='';
 function fail(code){clearInterval(watch);step(null);$('#e-d').textContent=code==='password'||code==='rar'?'':`Version ${VER} · ${code} · ${where} · ${navigator.hardwareConcurrency||'?'} cores · ${navigator.deviceMemory||'?'} GB · Chrome ${(/Chrome\/(\d+)/.exec(navigator.userAgent)||[])[1]||'?'}`;busy=false;for(const w of crew)w.terminate();crew=[];if(worker){worker.terminate();worker=null}const e=ERR[code]||ERR.read;$('#e-ta').textContent='Could not open this scan';$('#e-en').textContent=e[0];screen('error')}
@@ -82,7 +87,7 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
-const VER='1.7';let saving=null,watch=0,beat=0;
+const VER='1.8';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
 function begin(name){$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
 let clock={};const lap=k=>{const t=performance.now();clock[k]=(t-clock.at)/1000;clock.at=t};
@@ -164,10 +169,10 @@ window.openScan=async(url,name,size,low,files,lead,again)=>{
     if(!got)throw 0;if(pn)await flush();w.ask({t:'chunk',d:new Uint8Array(0),last:true});
   }catch(e){if(live()&&document.body.dataset.s==='load'){if(e)console.warn('open',e);fail('read')}}
 };
-window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){d.close();return true}if(b==='home')return false;if(b==='view'&&big&&S.three){big=false;layout();return true}if(b==='view'&&!bars){setBars(true);return true}job++;for(const w of crew)w.terminate();crew=[];worker=null;busy=false;if(S&&saving)saving.last=state();if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();return true};
+window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){d.close();return true}if(b==='home')return false;if(b==='view'&&xv.on){xv.close();layout();return true}if(b==='view'&&big&&S.three){big=false;layout();return true}if(b==='view'&&!bars){setBars(true);return true}job++;for(const w of crew)w.terminate();crew=[];worker=null;busy=false;if(S&&saving)saving.last=state();if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();return true};
 
 function pick(i){
-  S=all[i];S.cd=[0,1,2].map(a=>S.dims[S.map[a].src]);S.cs=[0,1,2].map(a=>S.sp[S.map[a].src]);
+  xv.reset();$('#th').hidden=true;S=all[i];S.cd=[0,1,2].map(a=>S.dims[S.map[a].src]);S.cs=[0,1,2].map(a=>S.sp[S.map[a].src]);
   meas=[];cur=S.cd.map(d=>d>>1);thr=(S.thr-S.lo)/(S.hi-S.lo);thr=clamp(thr,.05,.92);mode3=0;
   gl.reset();if(S.three)gl.load(S);
   document.body.classList.toggle('two',!S.three);main=S.three?'d3':'ax';big=!S.three;focus=false;setTool('cross');
@@ -187,19 +192,20 @@ function resetView(){inv=false;for(const k in PL)view[k]={z:1,x:0,y:0,slab:0,ip:
 function person(){const m=S.meta;let a='';const g=/^0*(\d+)([YMWD])$/.exec(m.age);if(g)a=g[1]+g[2];
   else if(/^\d{8}$/.test(m.born)&&/^\d{8}$/.test(m.date)){const y=Math.floor((+m.date-+m.born)/10000);if(y>0&&y<130)a=y+'Y'}
   return[a,/^[MFO]$/.test(m.sex)?m.sex:''].filter(Boolean).join(' / ')}
+const xv=makeXV({S:()=>S,id:()=>job+'.'+all.indexOf(S),slice:at=>slice('ax',at,'x'),layout:()=>layout(),toast:t=>toast(t),touch:()=>touch(),fill:()=>fill(),loc:(e,el)=>loc(e,el),save:k=>saveX(k)});
 let focus=false,opt={lines:true,let:true,name:true,save:true,col:{}};try{opt=Object.assign(opt,JSON.parse(localStorage.getItem('dento')||'{}'))}catch(e){}
 function names(){const n=S.meta.name||'No name';$('#v-name').textContent=opt.name?n:'Patient';$('#v-sub').textContent=opt.name?S.who:'';pane.d3.querySelector('small').textContent=opt.name?[S.meta.name,S.who.replace(' / ',' ')].filter(Boolean).join(' '):''}
 function setMax(){if(!N)try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else{const p=document.documentElement.requestFullscreen();p&&p.then(()=>screen_.orientation.lock('landscape')).catch(()=>{});setBars(false)}}catch(e){setBars(false)}else setBars(false)}
 const toSlice=()=>{if(main==='d3'){main='ax';if(S.three&&big)big=true}};
-function rail(k){pop(null);
+function rail(k){pop(null);if(k==='teeth'){if(!$('#th').hidden)return chart(null);if(!S.known){toast('Left and right are not marked in this scan, so teeth cannot be numbered');return}chart('all');return}if(k!=='rep')chart(null);if(xv.on&&k!=='rep'&&k!=='views'){xv.close();if(k==='d3'){main='d3';big=true;layout();return}if(tool===k)tool='cross'}
   if(k==='d3'){big=!(big&&main==='d3');main='d3';layout()}
   else if(k==='len'){if(tool==='len'&&main!=='d3'){setTool('cross');return}if(!S.spacing){toast('This scan has no size information, so lengths cannot be measured');return}toSlice();layout();setTool('len')}
   else if(k==='wl'){if(tool==='wl'&&main!=='d3'){setTool('cross');return}toSlice();layout();setTool('wl')}
   else if(k==='rep'){$('#rs').textContent=`${S.three?'Four views':'One image'}, scan details and ${meas.length} mark${meas.length===1?'':'s'} go into the PDF.`;$('#rn').value=notes;$('#rep').showModal()}
-  else if(k==='views')menu('views',$('[data-r=views]'),[['Four views',!big&&!focus,()=>{big=focus=false}],['One large, three small',!big&&focus,()=>{big=false;focus=true}],...['ax','co','sa','d3'].map(x=>[x==='d3'?'3D only':PL[x].n+' only',big&&main===x,()=>{main=x;big=true}])],true)
+  else if(k==='views')menu('views',$('[data-r=views]'),[['Four views',!xv.on&&!big&&!focus,()=>{big=focus=false}],['One large, three small',!xv.on&&!big&&focus,()=>{big=false;focus=true}],...['ax','co','sa','d3'].map(x=>[x==='d3'?'3D only':PL[x].n+' only',!xv.on&&big&&main===x,()=>{main=x;big=true}]),...['pan','ceph'].map(x=>[XN[x],xv.on===x,()=>x])],true)
 }
 function menu(id,btn,items,relay){const L=$('#list');if(listOf===id)return closeList();pop(null);L.textContent='';
-  for(const[t,on,f]of items){const b=document.createElement('button');b.textContent=t;b.setAttribute('role',relay?'menuitemradio':'menuitem');if(relay)b.setAttribute('aria-checked',on);b.onclick=()=>{closeList();f();if(relay)layout()};L.append(b)}
+  for(const[t,on,f]of items){const b=document.createElement('button');b.textContent=t;b.setAttribute('role',relay?'menuitemradio':'menuitem');if(relay)b.setAttribute('aria-checked',on);b.onclick=()=>{closeList();const x=f();if(relay){if(x)return xv.open(x);xv.close();layout()}};L.append(b)}
   L.hidden=false;listOf=id;const b=place(btn);L.style.maxHeight=VH()-16+'px';L.style.left=clamp(relay?b.right+6:b.right-196,8,VW()-204)+'px';L.style.top=clamp(relay?b.top:b.bottom+8,8,Math.max(8,VH()-L.offsetHeight-8))+'px'}
 let mark=null;async function loadMark(){if(mark)return;await document.fonts.ready;const g=$('#s-load .logo').cloneNode(true);g.removeAttribute('class');for(const[k,v]of[['xmlns','http://www.w3.org/2000/svg'],['width','274'],['height','300'],['fill','#d9eeec']])g.setAttribute(k,v);const i=new Image();i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(g.outerHTML);try{await i.decode();mark=i}catch(e){}}
 // every picture and PDF carries the same details in the same places as the centre's own prints
@@ -210,19 +216,20 @@ function head(c,W,k){const d=info();c.fillStyle=INK;c.textBaseline='alphabetic';
   c.textAlign='center';c.font=`${46*k}px W,serif`;c.fillText('The Dentoscans',W/2,120*k);c.fillStyle=SOFT;c.font=`500 ${24*k}px Dento,sans-serif`;c.fillText('See Well.. Treat Better..!',W/2,157*k)}
 // the logo stands beside the centre's name, the two together in the middle
 function foot(c,W,y,k){const a='The Dentoscans - Maxillofacial Imaging Center',b='Gobichettipalayam - 9940170888';c.textBaseline='alphabetic';c.font=`650 ${33*k}px Dento,sans-serif`;const w=c.measureText(a).width,l=mark?100*k:0,g=mark?26*k:0,x=(W-w-l-g)/2,m=x+l+g+w/2;if(mark)c.drawImage(mark,x,y+31*k,l,l*300/274);c.fillStyle=INK;c.textAlign='center';c.fillText(a,m,y+79*k);c.fillText(b,m,y+124*k)}
-async function sheet(w,h,draw,angle){await loadMark();const k=w/1600,W=Math.round(w+80*k),o=document.createElement('canvas'),t=Math.round(TOP*k);o.width=W;o.height=t+h+Math.round(LOW*k);const c=o.getContext('2d');c.fillStyle=PAPER;c.fillRect(0,0,o.width,o.height);await draw(c,Math.round(40*k),t);head(c,W,k);c.fillStyle=INK;fit(c,angle,40*k,t+h+42*k,W*.4,31*k,'left');foot(c,W,t+h+20*k,k);return new Promise(f=>o.toBlob(f,'image/jpeg',.93))}
+async function sheet(w,h,draw,angle,note){await loadMark();const k=w/1600,W=Math.round(w+80*k),o=document.createElement('canvas'),t=Math.round(TOP*k);o.width=W;const low=note?46*k:0;o.height=t+h+Math.round(LOW*k+low);const c=o.getContext('2d');c.fillStyle=PAPER;c.fillRect(0,0,o.width,o.height);await draw(c,Math.round(40*k),t);head(c,W,k);c.fillStyle=INK;if(note){c.fillStyle='#ffd98a';fit(c,note,W/2,t+h+38*k,W-80*k,27*k,'center');c.fillStyle=INK}fit(c,angle,40*k,t+h+42*k+low,W*.4,31*k,'left');foot(c,W,t+h+20*k+low,k);return new Promise(f=>o.toBlob(f,'image/jpeg',.93))}
 const views=()=>S.three?['ax','co','sa','d3']:['ax'],vname=k=>k==='d3'?'3D':S.three?PL[k].n:{PX:'OPG',DX:'X-ray',CR:'X-ray',IO:'Intraoral'}[S.mod]||'Image',vlabel=(c,k,x,y,px)=>{if(!S.three)return;c.textAlign='left';c.fillStyle=k==='d3'?'#8fb4ff':PL[k].c;c.font=`650 ${px}px Dento,sans-serif`;c.fillText(vname(k),x+px*.6,y+px*1.4)};
-function downloads(){menu('down',$('#down'),[...(S.three?[['All four in one picture',0,allViews],['Four separate pictures',0,async()=>{for(const k of views()){await full(k,true);await new Promise(r=>setTimeout(r,350))}toast('4 pictures saved')}]]:[]),...views().map(k=>[vname(k)+' picture',0,()=>full(k)]),['Report PDF',0,()=>rail('rep')],['Edit name, ID, date',0,details]])}
+function downloads(){menu('down',$('#down'),[...(S.three?[['All four in one picture',0,allViews],['Four separate pictures',0,async()=>{for(const k of views()){await full(k,true);await new Promise(r=>setTimeout(r,350))}toast('4 pictures saved')}]]:[]),...views().map(k=>[vname(k)+' picture',0,()=>full(k)]),...(S.three?['pan','ceph'].map(k=>[XN[k]+' picture',0,()=>saveX(k)]):[]),...(S.three&&gl.ok?[['Turning 3D video',0,()=>film()]]:[]),['Report PDF',0,()=>rail('rep')],['Edit name, ID, date',0,details]])}
 function details(){const d=info();$('#d-name').value=opt.name?d.name:'';$('#d-id').value=d.id;$('#d-date').value=d.date;$('#det').showModal()}
 // one view at full size, whatever its size on the screen
 async function full(k,quiet){const w=1600,h=S.three?1200:clamp(Math.round(w*S.cd[1]*S.cs[1]/(S.cd[0]*S.cs[0])),500,2200),b=await sheet(w,h,(c,x,y)=>{c.drawImage(viewShot(k,w,h),x,y,w,h)},vname(k));paint(k);await saveFile(b,`Dentoscans-${vname(k)}-Full.jpg`,quiet?'':'Picture saved')}
+async function saveX(k){const w=1600,cv=xv.picture(k,w);await saveFile(await sheet(w,cv.height,(c,x,y)=>c.drawImage(cv,x,y),XN[k],NOTE[k]),k==='pan'?'Dentoscans-Panoramic.jpg':'Dentoscans-Ceph.jpg','Picture saved')}
 // one large picture of the four views, each drawn at full size
 async function allViews(){const w=960,h=720,g=10,b=await sheet(2*w+g,2*h+g,(c,x0,y0)=>{['ax','d3','co','sa'].forEach((k,i)=>{const x=x0+(i%2)*(w+g),y=y0+(i>>1)*(h+g);c.drawImage(viewShot(k,w,h),x,y,w,h);vlabel(c,k,x,y,30)})},'Four views');paint('d3','ax','co','sa');await saveFile(b,'Dentoscans-Four-Views.jpg','Picture saved')}
-function railMark(){const on=S&&(tool==='len'&&main!=='d3'?'len':tool==='wl'&&main!=='d3'?'wl':big&&main==='d3'&&S.three?'d3':big&&S.three?'views':focus?'views':'');document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===on));$('#lay').setAttribute('aria-pressed',focus&&!big)}
+function railMark(){const on=S&&(xv.on?'views':tool==='len'&&main!=='d3'?'len':tool==='wl'&&main!=='d3'?'wl':big&&main==='d3'&&S.three?'d3':big&&S.three?'views':focus?'views':'');document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===on||b.dataset.r==='teeth'&&!$('#th').hidden));$('#lay').setAttribute('aria-pressed',focus&&!big)}
 function layout(){
   $('#grid').classList.toggle('focus',focus);
   for(const k in pane)pane[k].classList.toggle('main',k===main);$('#grid').classList.toggle('big',big);
-  const is3=main==='d3';$('#c3').hidden=!is3;$('#c2').hidden=is3;
+  const is3=main==='d3';$('#c3').hidden=!is3||!!xv.on;$('#c2').hidden=is3||!!xv.on;$('#c4').hidden=!xv.on;if(xv.on){pop(null);railMark();requestAnimationFrame(()=>xv.draw());return}
   if(!is3){const p=PL[main];const r=$('#sl');r.max=S.cd[p.s]-1;r.value=slVal(p);r.style.setProperty('--c',p.c);r.disabled=S.cd[p.s]<2;$('#slrow').hidden=S.cd[p.s]<2}
   for(const t of['len','area'])$(`[data-t=${t}]`).hidden=!S.spacing||!S.three;for(const q of['[data-t=arrow]','[data-t=text]','[data-t=nerve]','#undo'])$(q).hidden=!S.three;const was=popped;pop(null);if(!is3&&S.three)pop(tool==='wl'||tool==='nerve'?tool:PEN.includes(tool)&&was==='col'?'col':null);else if(tool==='wl'&&!is3)pop('wl');marks();railMark();if(N)$('#onet').textContent='Tap the button, then tap “Use this folder”. Next time it opens by itself.';if(S.three)for(const k in PL)chips(k);
   document.querySelectorAll('#c3 [data-m]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===mode3));
@@ -253,7 +260,7 @@ function setTool(t){tool=t;document.querySelectorAll('#tools [data-t]').forEach(
 let calm=0;
 const fill=()=>document.querySelectorAll('input[type=range]').forEach(r=>r.style.setProperty('--p',(r.value-r.min)/((r.max-r.min)||1)*100+'%'));
 document.addEventListener('input',fill);
-function paint(...k){if(S&&S.three&&Object.values(view).some(v=>v.slab>5)&&!paint.last){quick=true;clearTimeout(calm);calm=setTimeout(()=>{quick=false;paint.last=true;paint('ax','co','sa');paint.last=false},260)}for(const x of k)dirty.add(x);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const d=[...dirty];dirty.clear();if(!S||document.body.dataset.s!=='view')return;for(const x of d)x==='d3'?draw3(true):draw2(x);fill()})}
+function paint(...k){if(S&&S.three&&Object.values(view).some(v=>v.slab>5)&&!paint.last){quick=true;clearTimeout(calm);calm=setTimeout(()=>{quick=false;paint.last=true;paint('ax','co','sa');paint.last=false},260)}for(const x of k)dirty.add(x);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const d=[...dirty];dirty.clear();if(!S||document.body.dataset.s!=='view')return;if(xv.on){xv.draw();return}for(const x of d)x==='d3'?draw3(true):draw2(x);fill()})}
 const paintSlices=()=>{paint('ax','co','sa');touch()};
 function draw3(fast){
   if(!S.three)return;const b=shot?shot.b:box(pane.d3);if(!b.width)return;const dpr=devicePixelRatio||1,q=shot?shot.dpr:fast?Math.min(.6*dpr,700/Math.max(b.width,b.height),1.2):Math.min(dpr,2,1500/Math.max(b.width,b.height));
@@ -345,7 +352,7 @@ function draw2(k){
 // gestures on the large view
 const pts=new Map();let last=null,down=null,mq=null;
 const grid=$('#grid');let tapT=0,tapK='',moved=0;
-const loc=e=>{const o=place(pane[main]),x=turned?e.clientY:e.clientX,y=turned?innerWidth-e.clientX:e.clientY;return[x-o.left,y-o.top]};
+const loc=(e,el)=>{const o=place(el||pane[main]),x=turned?e.clientY:e.clientX,y=turned?innerWidth-e.clientX:e.clientY;return[x-o.left,y-o.top]};
 function two(){const[a,b]=[...pts.values()];return{d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2}}
 function setCross(x,y){const g=geo(main),v=toVox(g,x,y);cur[g.p.u]=clamp(Math.round(v[0]),0,g.W-1);cur[g.p.v]=clamp(Math.round(v[1]),0,g.H-1);paintSlices();if(lines)paint('d3')}
 const toggle=k=>{main=k;big=!big;layout()};
@@ -394,6 +401,7 @@ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>preset(b.dataset.
 document.querySelectorAll('[data-pop]').forEach(b=>b.onclick=()=>pop(popped===b.dataset.pop?null:b.dataset.pop));
 // a colour is for the next marks of this tool, and for the one just drawn with it
 for(const box of document.querySelectorAll('.inks'))for(const[n,v]of INKS){const b=document.createElement('button');b.type='button';b.dataset.c=v;b.style.setProperty('--k',v);b.setAttribute('aria-label',n);b.onclick=()=>{opt.col={...opt.col,[tool]:v};try{localStorage.setItem('dento',JSON.stringify(opt))}catch(e){}const q=meas[meas.length-1];if(q&&q.t===tool)q.c=v;inks();paintSlices()};box.append(b)}
+$('#film').onclick=()=>film();
 $('#lines').onclick=()=>{lines=!lines;marks();paint('d3')};
 $('#undo').onclick=()=>{const q=meas[meas.length-1];if(q&&q.t==='nerve'&&q.pts.length>1)q.pts.pop();else meas.pop();paint('ax','co','sa','d3')};$('#nnew').onclick=()=>{nerve=null;toast('Tap to start a new line')};$('#nclr').onclick=()=>{meas=meas.filter(q=>q.t!=='nerve');nerve=null;paint('ax','co','sa','d3')};
 // save the picture of one view, with its marks
@@ -429,8 +437,47 @@ async function report(notes){
   const x=n;put('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join('')+`trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
   paint('d3','ax','co','sa');return new Blob(parts,{type:'application/pdf'});
 }
+// one turn of the 3D view as a tall MP4 with the centre's name. No patient details: these get forwarded and posted
+let reel=null;
+async function film(){
+  const D=$('#vid'),P=$('#vp'),V=$('#vv'),W=720,H=1280,T=178,B=906,FPS=24,N0=192,say=t=>{$('#vt').textContent=t};if(reel)reel.stop=true;const me=reel={stop:false},scan=S;
+  V.hidden=true;P.hidden=false;$('#vs').hidden=$('#vd').hidden=true;$('#vx').textContent='Cancel';P.value=0;say('Making the video. Keep this page open.');if(!D.open)D.showModal();
+  const keep=[gl.yaw,gl.pitch,gl.zoom,gl.px,gl.py];let enc=null;
+  try{
+    if(!window.VideoEncoder)throw{code:'old'};
+    let cfg=null;for(const codec of['avc1.64001f','avc1.4d001f','avc1.42001f'])for(const hw of['no-preference','prefer-software']){if(cfg)break;const c={codec,width:W,height:H,bitrate:4.5e6,framerate:FPS,hardwareAcceleration:hw};try{if((await VideoEncoder.isConfigSupported(c)).supported)cfg=c}catch(e){}}
+    if(!cfg)throw{code:'old'};
+    await loadMark();const mux=new Muxer({target:new ArrayBufferTarget(),video:{codec:'avc',width:W,height:H,frameRate:FPS},fastStart:'in-memory'});let bad=null;
+    enc=new VideoEncoder({output:(k,m)=>mux.addVideoChunk(k,m),error:e=>{bad=e}});enc.configure(cfg);
+    const o=document.createElement('canvas');o.width=W;o.height=H;const c=o.getContext('2d',{alpha:false}),src=pane.d3.querySelector('canvas');
+    c.fillStyle=PAPER;c.fillRect(0,0,W,H);c.textAlign='center';c.fillStyle=INK;c.font='66px W,serif';c.fillText('The Dentoscans',W/2,92);c.fillStyle=SOFT;c.font='500 30px Dento,sans-serif';c.fillText('See Well.. Treat Better..!',W/2,142);
+    foot(c,W,T+B+4,.8);c.fillStyle=SOFT;c.textAlign='center';c.font='500 19px Dento,sans-serif';c.fillText('For viewing only. Not a diagnosis.',W/2,H-22);
+    for(let i=0;i<N0;i++){
+      if(me.stop||S!==scan)throw{code:'stop'};if(bad)throw bad;
+      gl.yaw=i/N0*2*Math.PI;gl.pitch=.12;gl.zoom=1.12;gl.px=gl.py=0;gl.draw(W,B,thr,mode3);c.drawImage(src,0,T,W,B);
+      const f=new VideoFrame(o,{timestamp:Math.round(i*1e6/FPS),duration:Math.round(1e6/FPS)});enc.encode(f,{keyFrame:i%48===0});f.close();P.value=(i+1)/N0;
+      do await new Promise(r=>setTimeout(r));while(enc.encodeQueueSize>4&&!bad&&!me.stop)}
+    await enc.flush();if(bad)throw bad;mux.finalize();if(me.stop)throw{code:'stop'};
+    const blob=new Blob([mux.target.buffer],{type:'video/mp4'});me.file=new File([blob],'Dentoscans-3D.mp4',{type:'video/mp4'});if(V.src)URL.revokeObjectURL(V.src);V.src=URL.createObjectURL(blob);V.hidden=false;P.hidden=true;V.play().catch(()=>{});
+    let can=false;try{can=!!navigator.canShare&&navigator.canShare({files:[me.file]})}catch(e){}$('#vs').hidden=!can;$('#vd').hidden=false;$('#vx').textContent='Close';say(`Video ready, ${(blob.size/1048576).toFixed(1)} MB. It has no patient name.`)
+  }catch(e){if(!me.stop){if(!(e&&e.code))console.warn('video',e);P.hidden=true;$('#vx').textContent='Close';say(e&&e.code==='old'?'This browser cannot make videos. Update Chrome and try again.':'The video could not be made. Close other apps and try again.')}}
+  finally{try{if(enc&&enc.state!=='closed')enc.close()}catch(e){}[gl.yaw,gl.pitch,gl.zoom,gl.px,gl.py]=keep;if(S===scan)paint('d3')}
+}
+$('#vid').onclose=()=>{if(reel)reel.stop=true;const V=$('#vv');V.pause();if(V.src){URL.revokeObjectURL(V.src);V.removeAttribute('src');V.load()}};
+$('#vx').onclick=()=>$('#vid').close();$('#vd').onclick=()=>saveFile(reel.file,'Dentoscans-3D.mp4','Video saved');
+$('#vs').onclick=async()=>{try{await navigator.share({files:[reel.file],title:'The Dentoscans'})}catch(e){if(!e||e.name!=='AbortError')toast('Sharing did not open. Save the video and send it from your gallery.')}};
+// the tooth chart: tap a number and every view goes there
+let tooth=0;const TH={key:'',g:null};
+function teethOf(){const a=xv.line(),k=job+'.'+all.indexOf(S)+JSON.stringify(a.P);if(TH.key!==k){TH.key=k;TH.g=guessTeeth(S,a)}return{...TH.g,...(S.teeth||{})}}
+function chart(show){const e=$('#th');e.hidden=!show;$('#rail [data-r=teeth]').setAttribute('aria-pressed',!!show);if(!show)return;
+  e.classList.toggle('one',show==='one');$('#tn').textContent='Tooth '+tooth;$('#ts').textContent=S.teeth&&S.teeth[tooth]?'Set by you':'Estimated place, please check';
+  document.querySelectorAll('#tc button').forEach(b=>{const n=+b.dataset.n;b.setAttribute('aria-pressed',n===tooth);b.classList.toggle('fix',!!(S.teeth&&S.teeth[n]))})}
+function goTooth(n){const t=teethOf()[n];if(!t)return;tooth=n;if(xv.on)xv.close();if(big&&main==='d3')big=false;cur=t.map((v,a)=>clamp(v,0,S.cd[a]-1));if(tool!=='cross')setTool('cross');layout();chart('one')}
+for(const row of ROWS){const d=document.createElement('div');row.forEach((n,i)=>{const b=document.createElement('button');b.dataset.n=b.textContent=n;b.setAttribute('aria-label','Tooth '+n);if(i===8)b.className='mid';b.onclick=()=>goTooth(n);d.append(b)});$('#tc').append(d)}
+const near=d=>{const L=[...ROWS[0],...ROWS[1]];goTooth(L[(L.indexOf(tooth)+d+32)%32])};$('#tp').onclick=()=>near(-1);$('#tq').onclick=()=>near(1);$('#ta').onclick=()=>chart('all');$('#tx').onclick=()=>chart(null);
+$('#tf').onclick=()=>{S.teeth={...(S.teeth||{}),[tooth]:[...cur]};touch();chart('one');toast(`Tooth ${tooth} set here`)};
 document.querySelectorAll('#rail button').forEach(b=>b.onclick=()=>rail(b.dataset.r));
-$('#lay').onclick=()=>{focus=big?focus:!focus;big=false;layout()};$('#max').onclick=setMax;$('#hm').onclick=()=>setBars(!bars);$('#down').onclick=downloads;
+$('#lay').onclick=()=>{xv.close();focus=big?focus:!focus;big=false;layout()};$('#max').onclick=setMax;$('#hm').onclick=()=>setBars(!bars);$('#down').onclick=downloads;
 $('#set').onclick=()=>{$('#o-lines').checked=opt.lines;$('#o-let').checked=opt.let;$('#o-name').checked=opt.name;$('#o-save').checked=opt.save;$('#sets').showModal()};$('#sx').onclick=()=>$('#sets').close();
 for(const[i,k]of[['#o-lines','lines'],['#o-let','let'],['#o-name','name'],['#o-save','save']])$(i).onchange=e=>{opt[k]=e.target.checked;try{localStorage.setItem('dento',JSON.stringify(opt))}catch(x){}names();paintSlices()};
 $('#rn').oninput=e=>{notes=e.target.value;touch()};$('#dform').onsubmit=e=>{e.preventDefault();S.print={name:$('#d-name').value.trim(),id:$('#d-id').value.trim(),date:$('#d-date').value.trim()};if(!opt.name)delete S.print.name;$('#det').close();touch();toast('Details saved')};$('#d-x').onclick=()=>$('#det').close();$('#d-r').onclick=()=>{S.print=null;$('#det').close();touch();details()};$('#red').onclick=()=>{$('#rep').close();details()};
@@ -438,7 +485,7 @@ $('#rx').onclick=()=>$('#rep').close();
 $('#rg').onclick=async()=>{const b=$('#rg');b.disabled=true;b.textContent='Making PDF…';try{const f=await report($('#rn').value.trim());$('#rep').close();await saveFile(f,'Dentoscans-Report.pdf','Report saved')}catch(e){console.error(e);shot=null;toast('The report could not be made')}b.disabled=false;b.textContent='Save PDF'};
 $('#reset').onclick=()=>{meas=[];resetView()};$('#reset3').onclick=()=>{gl.reset();thr=clamp((S.thr-S.lo)/(S.hi-S.lo),.05,.92);$('#thr').value=thr*1000;$('#cut').value=0;paint('d3')};
 $('#ser').onchange=e=>pick(+e.target.value);
-$('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(S&&S.three)big=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
+$('#lx').onclick=()=>{$('#bar').classList.remove('wait');window.goBack()};$('#back').onclick=()=>{if(xv.on){xv.close();layout();return}if(S&&S.three)big=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});bars=true;window.goBack()};
 $('#np').addEventListener('toggle',()=>$('#np').open&&warmUp());
 $('#i').onclick=()=>{const s=S,r=[['Patient',s.meta.name],['Age / sex',s.who],['Scan date',s.when],['ID',s.meta.id],['Machine',[s.meta.maker,s.meta.model].filter(Boolean).join(' ')],['Size',s.dims.join(' × ')]];if(s.spacing)r.push(['Voxel',s.sp.slice(0,s.three?3:2).map(v=>v.toFixed(2)).join(' × ')+' mm']);r.push(['Read',`${s.read.files} files, ${s.read.slices} slices`],['Format',s.read.ts+(s.read.err?' · '+s.read.err:'')]);{const t=s.read.time;if(t)r.push(['Loading time',`find ${t.find.toFixed(1)} s, read ${t.read.toFixed(1)} s, build ${t.build.toFixed(1)} s`])}if(s.bin>1)r.push(['Detail',`Reduced ${s.bin}× to fit this phone`]);
   $('#i-l').innerHTML='';for(const[a,b]of r)if(b){const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;$('#i-l').append(t,d)}$('#info').showModal()};
@@ -462,6 +509,6 @@ for(const f of[$('#file'),$('#file2'),$('#dir'),$('#dir2')]){
   f.onchange=e=>{f.stop&&f.stop();$('#hint').hidden=true;const all=[...e.target.files],a=all.filter(x=>!JUNK.test(x.name)),x=a[0];if(a.length>1)openScan('',a.length+' files',0,false,a);else if(x){picked=x;openScan('',x.name,x.size,false)}else{begin('');where=`folder gave ${all.length} files`;fail('nodicom')}e.target.value=''};
 }
 $('#home').onclick=()=>{screen('home')};
-let calm3=0;new ResizeObserver(()=>{closeList();if(S){paint('ax','co','sa');clearTimeout(calm3);calm3=setTimeout(()=>paint('d3'),90)}}).observe(grid);
-window.__t={get S(){return S},get cur(){return cur},get meas(){return meas},get wl(){return[lo,hi]},slice:k=>{const o=slice(k),d=o.im.data,r=[];for(let i=0;i<d.length;i+=4)r.push(d[i]);return r},gl};
+let calm3=0;new ResizeObserver(()=>{closeList();if(S){paint('ax','co','sa');clearTimeout(calm3);calm3=setTimeout(()=>paint('d3'),Math.max(90,gliding-performance.now()))}}).observe(grid);
+window.__t={xv,get teeth(){return teethOf()},get S(){return S},get cur(){return cur},get meas(){return meas},get wl(){return[lo,hi]},slice:k=>{const o=slice(k),d=o.im.data,r=[];for(let i=0;i<d.length;i+=4)r.push(d[i]);return r},gl};
 screen('home');projects();N&&N.ready();
