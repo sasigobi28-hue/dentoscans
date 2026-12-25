@@ -21,7 +21,7 @@ if(!gl.ok)pane.d3.classList.add('nogl');
 
 // the viewer is always sideways: on an upright phone the page turns itself
 let turned=false;const VW=()=>turned?innerHeight:innerWidth,VH=()=>turned?innerWidth:innerHeight;
-function turn(){const b=document.body,s=b.dataset.s;turned=!N&&innerHeight>innerWidth&&(s==='view'||s==='load');b.classList.toggle('turn',turned);b.style.setProperty('--vh',innerHeight+'px');b.style.setProperty('--vw',innerWidth+'px');b.classList.toggle('w8',VW()<790);b.classList.toggle('w7',VW()<730);b.classList.toggle('h5',VH()<356)}
+function turn(){const b=document.body,s=b.dataset.s;turned=!N&&innerHeight>innerWidth&&(s==='view'||s==='load');b.classList.toggle('turn',turned);b.style.setProperty('--vh',innerHeight+'px');b.style.setProperty('--vw',innerWidth+'px');b.classList.toggle('w8',VW()<790);b.classList.toggle('w7',VW()<730)}
 addEventListener('resize',()=>{turn();if(S)paint('d3','ax','co','sa')});
 // sizes and places inside the viewer, whichever way it is turned
 const box=e=>({width:e.clientWidth,height:e.clientHeight});
@@ -30,12 +30,12 @@ function place(e){let x=0,y=0,q=e;while(q&&q.id!=='s-view'){x+=q.offsetLeft;y+=q
 let picked=null,project=null,restore=null,open_=null,notes='',dbp=null;
 const db=()=>dbp=dbp||new Promise((ok,no)=>{const r=indexedDB.open('dentoscans',1);r.onupgradeneeded=()=>{r.result.createObjectStore('meta',{keyPath:'id'});r.result.createObjectStore('data')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=async(st,mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction(st,mode),q=f(t);t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error||new Error('storage'))})};
-const state=()=>({print:S&&S.print||null,arch:xv.state(),teeth:S&&S.teeth||null,meas:meas.filter(q=>q!==mq),notes,cur:[...cur],used:Date.now()});
+const state=()=>({print:S&&S.print||null,arch:xv.state(),teeth:S&&S.teeth||null,bms:S&&S.bms||null,meas:meas.filter(q=>q!==mq),notes,cur:[...cur],used:Date.now()});
 async function autosave(){
   open_=null;notes='';const me=S,set=all,back=restore;restore=null;const id=[S.study,S.read.slices,S.meta.id,S.meta.name].join('|'),run=saving={stop:false};
   try{
     const old=back||await tx('meta','readonly',t=>t.objectStore('meta').get(id));if(S!==me)return;
-    if(old){open_=old;notes=old.notes||'';S.print=old.print||null;xv.restore(old.arch);S.teeth=old.teeth||S.teeth;if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();if(old.v===2)return}
+    if(old){open_=old;notes=old.notes||'';S.print=old.print||null;xv.restore(old.arch);S.teeth=old.teeth||S.teeth;S.bms=old.bms||S.bms;starred();if(old.meas&&old.meas.length&&S.three){meas=old.meas;toast(old.meas.length+(old.meas.length===1?' mark':' marks')+' restored')}if(old.cur&&S.three)cur=old.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));paint('d3','ax','co','sa');touch();if(old.v===2)return}
     if(!opt.save||!$('#one').hidden)return;
     await new Promise(r=>setTimeout(r,1200));if(run.stop||S!==me)return; // let the first picture settle
     const v=S.three?'d3':'ax',c=viewShot(v,360,240),thumb=c.toDataURL('image/jpeg',.8);paint(v);
@@ -87,7 +87,7 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
-const VER='1.8';let saving=null,watch=0,beat=0;
+const VER='1.9';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
 function begin(name){$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
 let clock={};const lap=k=>{const t=performance.now();clock[k]=(t-clock.at)/1000;clock.at=t};
@@ -172,7 +172,7 @@ window.openScan=async(url,name,size,low,files,lead,again)=>{
 window.goBack=()=>{const b=document.body.dataset.s;for(const d of document.querySelectorAll('dialog'))if(d.open){d.close();return true}if(b==='home')return false;if(b==='view'&&xv.on){xv.close();layout();return true}if(b==='view'&&big&&S.three){big=false;layout();return true}if(b==='view'&&!bars){setBars(true);return true}job++;for(const w of crew)w.terminate();crew=[];worker=null;busy=false;if(S&&saving)saving.last=state();if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;S=null;all=[];gl.d=null;screen('home');projects();return true};
 
 function pick(i){
-  xv.reset();$('#th').hidden=true;S=all[i];S.cd=[0,1,2].map(a=>S.dims[S.map[a].src]);S.cs=[0,1,2].map(a=>S.sp[S.map[a].src]);
+  xv.reset();$('#th').hidden=true;$('#bl').hidden=true;S=all[i];S.cd=[0,1,2].map(a=>S.dims[S.map[a].src]);S.cs=[0,1,2].map(a=>S.sp[S.map[a].src]);
   meas=[];cur=S.cd.map(d=>d>>1);thr=(S.thr-S.lo)/(S.hi-S.lo);thr=clamp(thr,.05,.92);mode3=0;
   gl.reset();if(S.three)gl.load(S);
   document.body.classList.toggle('two',!S.three);main=S.three?'d3':'ax';big=!S.three;focus=false;setTool('cross');
@@ -229,7 +229,7 @@ function railMark(){const on=S&&(xv.on?'views':tool==='len'&&main!=='d3'?'len':t
 function layout(){
   $('#grid').classList.toggle('focus',focus);
   for(const k in pane)pane[k].classList.toggle('main',k===main);$('#grid').classList.toggle('big',big);
-  const is3=main==='d3';$('#c3').hidden=!is3||!!xv.on;$('#c2').hidden=is3||!!xv.on;$('#c4').hidden=!xv.on;if(xv.on){pop(null);railMark();requestAnimationFrame(()=>xv.draw());return}
+  const is3=main==='d3';$('#c3').hidden=!is3||!!xv.on;$('#c2').hidden=is3||!!xv.on;$('#c4').hidden=!xv.on;$('#bm').hidden=!!xv.on||!S.three;$('#bl').hidden=true;starred();stay();if(xv.on){pop(null);railMark();requestAnimationFrame(()=>xv.draw());return}
   if(!is3){const p=PL[main];const r=$('#sl');r.max=S.cd[p.s]-1;r.value=slVal(p);r.style.setProperty('--c',p.c);r.disabled=S.cd[p.s]<2;$('#slrow').hidden=S.cd[p.s]<2}
   for(const t of['len','area'])$(`[data-t=${t}]`).hidden=!S.spacing||!S.three;for(const q of['[data-t=arrow]','[data-t=text]','[data-t=nerve]','#undo'])$(q).hidden=!S.three;const was=popped;pop(null);if(!is3&&S.three)pop(tool==='wl'||tool==='nerve'?tool:PEN.includes(tool)&&was==='col'?'col':null);else if(tool==='wl'&&!is3)pop('wl');marks();railMark();if(N)$('#onet').textContent='Tap the button, then tap “Use this folder”. Next time it opens by itself.';if(S.three)for(const k in PL)chips(k);
   document.querySelectorAll('#c3 [data-m]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===mode3));
@@ -261,7 +261,7 @@ let calm=0;
 const fill=()=>document.querySelectorAll('input[type=range]').forEach(r=>r.style.setProperty('--p',(r.value-r.min)/((r.max-r.min)||1)*100+'%'));
 document.addEventListener('input',fill);
 function paint(...k){if(S&&S.three&&Object.values(view).some(v=>v.slab>5)&&!paint.last){quick=true;clearTimeout(calm);calm=setTimeout(()=>{quick=false;paint.last=true;paint('ax','co','sa');paint.last=false},260)}for(const x of k)dirty.add(x);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const d=[...dirty];dirty.clear();if(!S||document.body.dataset.s!=='view')return;if(xv.on){xv.draw();return}for(const x of d)x==='d3'?draw3(true):draw2(x);fill()})}
-const paintSlices=()=>{paint('ax','co','sa');touch()};
+const paintSlices=()=>{starred();paint('ax','co','sa');touch()};
 function draw3(fast){
   if(!S.three)return;const b=shot?shot.b:box(pane.d3);if(!b.width)return;const dpr=devicePixelRatio||1,q=shot?shot.dpr:fast?Math.min(.6*dpr,700/Math.max(b.width,b.height),1.2):Math.min(dpr,2,1500/Math.max(b.width,b.height));
   gl.draw(Math.max(1,b.width*q|0),Math.max(1,b.height*q|0),thr,mode3);
@@ -357,7 +357,7 @@ function two(){const[a,b]=[...pts.values()];return{d:Math.hypot(a[0]-b[0],a[1]-b
 function setCross(x,y){const g=geo(main),v=toVox(g,x,y);cur[g.p.u]=clamp(Math.round(v[0]),0,g.W-1);cur[g.p.v]=clamp(Math.round(v[1]),0,g.H-1);paintSlices();if(lines)paint('d3')}
 const toggle=k=>{main=k;big=!big;layout()};
 grid.addEventListener('click',e=>{const l=e.target.closest('[data-ls]');if(l){openList(l.closest('.pane').id.slice(2),l.dataset.ls,l);return}const b=e.target.closest('.ex,.cam,.dn');if(!b)return;const k=b.closest('.pane').id.slice(2);b.matches('.cam')?snap(k):b.matches('.dn')?full(k):toggle(k)});
-grid.addEventListener('pointerdown',e=>{if(!S||pts.size>1||e.target.closest('.pt,.ch'))return;closeList();if(popped&&!['wl','nerve'].includes(popped))pop(null);const el=e.target.closest('.pane');if(!el)return;const k=el.id.slice(2);
+grid.addEventListener('pointerdown',e=>{if(!S||pts.size>1||e.target.closest('.pt,.ch'))return;closeList();$('#bl').hidden=true;if(popped&&!['wl','nerve'].includes(popped))pop(null);const el=e.target.closest('.pane');if(!el)return;const k=el.id.slice(2);
   if(!pts.size){moved=0;if(k!==main){main=k;layout();if(focus&&!big)return}}else if(k!==main)return;
   grid.setPointerCapture(e.pointerId);const p=loc(e);pts.set(e.pointerId,p);
   if(pts.size===2){last=two();if(mq){meas=meas.filter(q=>q!==mq);mq=null}return}
@@ -476,6 +476,27 @@ function goTooth(n){const t=teethOf()[n];if(!t)return;tooth=n;if(xv.on)xv.close(
 for(const row of ROWS){const d=document.createElement('div');row.forEach((n,i)=>{const b=document.createElement('button');b.dataset.n=b.textContent=n;b.setAttribute('aria-label','Tooth '+n);if(i===8)b.className='mid';b.onclick=()=>goTooth(n);d.append(b)});$('#tc').append(d)}
 const near=d=>{const L=[...ROWS[0],...ROWS[1]];goTooth(L[(L.indexOf(tooth)+d+32)%32])};$('#tp').onclick=()=>near(-1);$('#tq').onclick=()=>near(1);$('#ta').onclick=()=>chart('all');$('#tx').onclick=()=>chart(null);
 $('#tf').onclick=()=>{S.teeth={...(S.teeth||{}),[tooth]:[...cur]};touch();chart('one');toast(`Tooth ${tooth} set here`)};
+// the rows of tools slide under the finger and stay where they were left
+const slid={};function stay(){for(const id of['tools','t3','t4']){const e=$('#'+id);if(e.offsetWidth&&slid[id]!=null&&Math.abs(e.scrollLeft-slid[id])>1)e.scrollLeft=slid[id];edge(e)}edge($('#rail'))}
+function edge(e){const v=e.id==='rail',p=v?e.scrollTop:e.scrollLeft,m=v?e.scrollHeight-e.clientHeight:e.scrollWidth-e.clientWidth;e.classList.toggle('m0',p>3);e.classList.toggle('m1',p<m-3)}
+for(const id of['tools','t3','t4','rail'])$('#'+id).addEventListener('scroll',e=>{const x=e.currentTarget;if(id!=='rail'&&x.offsetWidth)slid[id]=x.scrollLeft;edge(x)},{passive:true});
+new ResizeObserver(()=>stay()).observe($('#ctl'));
+// on an upright phone the page is turned by itself, and the browser does not slide turned rows: follow the finger here
+for(const id of['tools','t3','t4','rail','bl']){const e=$('#'+id),v=id==='rail'||id==='bl';let at=null,moved=0,speed=0,t0=0,run=0;const pos=t=>v?-t.clientX:t.clientY,go=d=>{v?e.scrollTop+=d:e.scrollLeft+=d};
+  e.addEventListener('touchstart',x=>{cancelAnimationFrame(run);if(!turned||x.touches.length!==1){at=null;return}at=pos(x.touches[0]);moved=speed=0;t0=x.timeStamp},{passive:true});
+  e.addEventListener('touchmove',x=>{if(at==null)return;const p=pos(x.touches[0]),d=at-p;moved+=Math.abs(d);if(moved>6){x.cancelable&&x.preventDefault();go(d);const dt=Math.max(1,x.timeStamp-t0);speed=speed*.6+d/dt*.4}at=p;t0=x.timeStamp},{passive:false});
+  e.addEventListener('touchend',x=>{if(at==null)return;at=null;if(moved>6&&x.cancelable)x.preventDefault();if(x.timeStamp-t0>90)speed=0;let l=performance.now();const f=n=>{const dt=n-l;l=n;speed*=Math.pow(.996,dt);if(Math.abs(speed)<.02)return;go(speed*dt);run=requestAnimationFrame(f)};if(Math.abs(speed)>.05)run=requestAnimationFrame(f)})}
+// bookmarks: a star keeps the place, the list goes back to it
+const same=b=>b.cur.every((v,a)=>Math.abs(v-cur[a])<=1);
+function starred(){if(!S)return;const L=S.bms||[],on=L.some(same);$('#star').setAttribute('aria-pressed',on);$('#star').setAttribute('aria-label',on?'Remove this bookmark':'Bookmark this place');$('#bn').textContent=L.length||'';$('#bn').hidden=!L.length}
+$('#star').onclick=()=>{closeList();const L=S.bms||[];if(L.some(same)){S.bms=L.filter(b=>!same(b));toast('Bookmark removed')}
+  else{const k=main==='d3'?'ax':main,n=L.reduce((m,b)=>Math.max(m,b.n),0)+1,v=viewShot(k,640,480),q=document.createElement('canvas');q.width=160;q.height=120;const qc=q.getContext('2d');qc.imageSmoothingQuality='high';qc.drawImage(v,0,0,160,120);const pic=q.toDataURL('image/jpeg',.75);paint(k);S.bms=[...L,{n,cur:[...cur],k,pic}];toast(`Bookmark ${n} saved`)}
+  starred();touch();if(!$('#bl').hidden)marksList()};
+function marksList(){const B=$('#bl'),L=S.bms||[];B.textContent='';if(!L.length){const p=document.createElement('p');p.textContent='No bookmarks yet. Go to a place and tap the star.';B.append(p)}
+  for(const b of L){const d=document.createElement('div'),o=document.createElement('button'),i=document.createElement('img'),t=document.createElement('span'),n=document.createElement('b'),m=document.createElement('small'),x=document.createElement('button');d.className='br';i.src=b.pic;i.alt='';n.textContent='Bookmark '+b.n;m.textContent=['ax','co','sa'].map(k=>PL[k].n[0]+' '+(b.cur[PL[k].s]+1)).join('  ·  ');t.append(n,m);o.append(i,t);
+    o.onclick=()=>{B.hidden=true;cur=b.cur.map((v,a)=>clamp(v,0,S.cd[a]-1));if(big||focus)main=b.k;layout();toast('Bookmark '+b.n)};
+    x.className='bx';x.setAttribute('aria-label','Delete bookmark '+b.n);x.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';x.onclick=()=>{S.bms=L.filter(q=>q!==b);starred();touch();marksList()};d.append(o,x);B.append(d)}}
+$('#blist').onclick=()=>{const B=$('#bl'),h=B.hidden;closeList();pop(null);B.hidden=!h;if(h)marksList()};
 document.querySelectorAll('#rail button').forEach(b=>b.onclick=()=>rail(b.dataset.r));
 $('#lay').onclick=()=>{xv.close();focus=big?focus:!focus;big=false;layout()};$('#max').onclick=setMax;$('#hm').onclick=()=>setBars(!bars);$('#down').onclick=downloads;
 $('#set').onclick=()=>{$('#o-lines').checked=opt.lines;$('#o-let').checked=opt.let;$('#o-name').checked=opt.name;$('#o-save').checked=opt.save;$('#sets').showModal()};$('#sx').onclick=()=>$('#sets').close();
@@ -510,5 +531,5 @@ for(const f of[$('#file'),$('#file2'),$('#dir'),$('#dir2')]){
 }
 $('#home').onclick=()=>{screen('home')};
 let calm3=0;new ResizeObserver(()=>{closeList();if(S){paint('ax','co','sa');clearTimeout(calm3);calm3=setTimeout(()=>paint('d3'),Math.max(90,gliding-performance.now()))}}).observe(grid);
-window.__t={xv,get teeth(){return teethOf()},get S(){return S},get cur(){return cur},get meas(){return meas},get wl(){return[lo,hi]},slice:k=>{const o=slice(k),d=o.im.data,r=[];for(let i=0;i<d.length;i+=4)r.push(d[i]);return r},gl};
+window.__t={xv,get teeth(){return teethOf()},get bms(){return S.bms},get S(){return S},get cur(){return cur},get meas(){return meas},get wl(){return[lo,hi]},slice:k=>{const o=slice(k),d=o.im.data,r=[];for(let i=0;i<d.length;i+=4)r.push(d[i]);return r},gl};
 screen('home');projects();N&&N.ready();
