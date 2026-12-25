@@ -93,7 +93,7 @@ function startWorker(inline){
 let study='';
 // honest progress: 92% is reading the files, the rest is building the 3D view
 function pct(f){const p=Math.round(clamp(f,0,1)*100);$('#l-p').textContent=p+'%';$('#bar').setAttribute('aria-valuenow',p);$('#bar i').style.transform=`scaleX(${p/100})`}
-const VER='2.1';let saving=null,watch=0,beat=0;
+const VER='2.2';let saving=null,watch=0,beat=0;
 $('#ver').textContent='Version '+VER;
 function begin(name){$('#bar').classList.remove('wait');if(S&&open_){clearTimeout(tick);flush(open_)}open_=null;if(saving)saving.stop=true;for(const w of crew)w.terminate();crew=[];if(worker)worker.terminate();worker=null;S=null;all=[];meas=[];busy=true;gl.d=null;$('#l-name').textContent=name||'';pct(0);$('#l-st').textContent='';screen('load');return++job}
 let clock={};const lap=k=>{const t=performance.now();clock[k]=(t-clock.at)/1000;clock.at=t};
@@ -282,7 +282,7 @@ document.addEventListener('input',fill);
 function paint(...k){if(S&&S.three&&Object.values(view).some(v=>v.slab>5)&&!paint.last){quick=true;clearTimeout(calm);calm=setTimeout(()=>{quick=false;paint.last=true;paint('ax','co','sa');paint.last=false},260)}for(const x of k)dirty.add(x);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const d=[...dirty];dirty.clear();if(!S||document.body.dataset.s!=='view')return;if(xv.on){xv.draw();return}for(const x of d)x==='d3'?draw3(true):draw2(x);fill()})}
 const paintSlices=()=>{starred();paint('ax','co','sa');touch()};
 let still=0;
-function draw3(fast,now){
+function draw3(fast,now){if(!shot)ride('d3');
   if(!S.three)return;const b=shot?shot.b:box(pane.d3);if(!b.width)return;const dpr=devicePixelRatio||1,q=shot?shot.dpr:fast?Math.min(.6*dpr,700/Math.max(b.width,b.height),1.2):Math.min(dpr,2,1500/Math.max(b.width,b.height));
   const w=Math.max(1,b.width*q|0),h=Math.max(1,b.height*q|0),pass=n=>gl.draw(w,h,thr,mode3,fast?0:1,n);pass(0);const all_=mode3===1?1:7,mine=++still;
   if(!fast){if(shot||now)for(let n=1;n<Math.min(all_,4);n++)pass(n);else{let n=1;const more=()=>{if(mine!==still||!S||n>=all_)return;pass(n++);requestAnimationFrame(more)};requestAnimationFrame(more)}}
@@ -300,7 +300,7 @@ function overlay(b,dpr){
   if(!pat()&&xv.imps.length){const k=.5/Math.hypot(...S.size)*1.12,P=v=>{const n=v.map((x,a)=>(x/(S.cd[a]*S.cs[a])*2-1)*S.size[a]*k);return[W/2+m*gl.zoom*(dot(n,r)+gl.px),H/2-m*gl.zoom*(dot(n,u)+gl.py)]},per=m*gl.zoom*2*S.size[0]*k/(S.cd[0]*S.cs[0]);
     for(const i of xv.imps){const a=P(i.p),e=P(i.p.map((v,j)=>v+i.d[j]*i.len));c.lineCap='round';c.lineWidth=Math.max(3,i.dia*per);c.strokeStyle='rgba(120,235,235,.62)';c.beginPath();c.moveTo(...a);c.lineTo(...e);c.stroke();c.lineWidth=Math.max(1,i.dia*per*.3);c.strokeStyle='rgba(255,255,255,.65)';c.stroke()}c.lineCap='butt'}
   if(!S.known||!shot&&tiny('d3'))return;
-  const h=17,ox=40,oy=H-40,F=[['L',[1,0,0],[0,1,0]],['R',[-1,0,0],[0,-1,0]],['P',[0,1,0],[-1,0,0]],['A',[0,-1,0],[1,0,0]],['S',[0,0,1],[1,0,0]],['I',[0,0,-1],[1,0,0]]];
+  const h=17,ox=!shot&&rides('d3')?58:40,oy=H-36,F=[['L',[1,0,0],[0,1,0]],['R',[-1,0,0],[0,-1,0]],['P',[0,1,0],[-1,0,0]],['A',[0,-1,0],[1,0,0]],['S',[0,0,1],[1,0,0]],['I',[0,0,-1],[1,0,0]]];
   for(const[t,n,e]of F){const z=-dot(n,f);if(z<=.02)continue;
     const d=t==='S'?[0,-1,0]:t==='I'?[0,1,0]:[0,0,1],X=[dot(e,r),-dot(e,u)],Y=[-dot(d,r),dot(d,u)],N0=[dot(n,r),-dot(n,u)];
     c.save();c.transform(X[0],X[1],Y[0],Y[1],ox+N0[0]*h,oy+N0[1]*h);const g=30+z*45|0;c.fillStyle=`rgb(${g>>1},${g},${g+4})`;c.fillRect(-h,-h,2*h,2*h);c.strokeStyle='#d9eeec';c.lineWidth=1;c.strokeRect(-h,-h,2*h,2*h);c.fillStyle='#fff';c.font='700 20px Dento,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(t,0,1);c.restore()}
@@ -347,7 +347,7 @@ function tiles(k,c,b){const p=PL[k],[nx,ny]=SPL[view[k].split],tw=b.width/nx,th=
   pane[k].querySelector('small').textContent='';if(k===main){$('#slno').textContent=`${cur[p.s]+1} / ${S.cd[p.s]}`;$('#sl').value=slVal(p)}
 }
 const tiny=k=>focus&&!big&&k!==main; // a small side view: no letters over it
-function draw2(k){
+function draw2(k){if(!shot)ride(k);
   if(!S.three&&k!=='ax')return;const cv=shot?shot.cv:pane[k].querySelector('canvas'),g=geo(k),b=g.b;if(!b.width)return;const dpr=shot?shot.dpr:Math.min(devicePixelRatio||1,3);
   const w=b.width*dpr|0,h=b.height*dpr|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
   const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#000';c.fillRect(0,0,b.width,b.height);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
@@ -360,7 +360,7 @@ function draw2(k){
   if(opt.lines||shot){c.strokeStyle=colOf(g.p.u);c.beginPath();c.moveTo(X,0);c.lineTo(X,Y-gap);c.moveTo(X,Y+gap);c.lineTo(X,b.height);c.stroke();
   c.strokeStyle=colOf(g.p.v);c.beginPath();c.moveTo(0,Y);c.lineTo(X-gap,Y);c.moveTo(X+gap,Y);c.lineTo(b.width,Y);c.stroke();c.globalAlpha=1;}
   c.font='600 13px Dento,sans-serif';c.textBaseline='middle';c.textAlign='center';
-  if(S.known&&(shot||opt.let&&!tiny(k))){c.fillStyle='#f4fbfa';c.shadowColor='#000';c.shadowBlur=4;const l=g.p.l;c.fillText(l[0],14,b.height/2);c.fillText(l[1],b.width-14,b.height/2);c.fillText(l[2],b.width/2,14);c.fillText(l[3],b.width/2,b.height-14);c.shadowBlur=0}
+  if(S.known&&(shot||opt.let&&!tiny(k))){c.fillStyle='#f4fbfa';c.shadowColor='#000';c.shadowBlur=4;const l=g.p.l;c.fillText(l[0],!shot&&rides(k)?30:14,b.height/2);c.fillText(l[1],b.width-14,b.height/2);c.fillText(l[2],b.width/2,14);c.fillText(l[3],b.width/2,b.height-14);c.shadowBlur=0}
   for(const q of meas)if(q.t==='nerve'){const P=q.pts.map(v=>[toScr(g,v[g.p.u],v[g.p.v]),Math.abs(v[g.p.s]-cur[g.p.s])*S.cs[g.p.s]]);c.lineCap='round';
     for(let i=0;i<P.length;i++){const near=d=>d<=1.5;if(i){c.globalAlpha=near(Math.min(P[i][1],P[i-1][1]))?.95:.3;c.strokeStyle='#ff8a3c';c.lineWidth=3;c.beginPath();c.moveTo(...P[i-1][0]);c.lineTo(...P[i][0]);c.stroke()}
       c.globalAlpha=near(P[i][1])?1:.3;c.fillStyle='#ff8a3c';c.beginPath();c.arc(...P[i][0],4,0,7);c.fill()}c.globalAlpha=1;c.lineCap='butt'}
@@ -382,61 +382,74 @@ function draw2(k){
 // gestures on the large view
 const pts=new Map();let last=null,down=null,mq=null;
 const grid=$('#grid');let tapT=0,tapK='',moved=0;
-const loc=(e,el)=>{const o=place(el||pane[main]),x=turned?e.clientY:e.clientX,y=turned?innerWidth-e.clientX:e.clientY;return[x-o.left,y-o.top]};
+const loc=(e,el)=>{const o=place(el||pane[hk()]),x=turned?e.clientY:e.clientX,y=turned?innerWidth-e.clientX:e.clientY;return[x-o.left,y-o.top]};
 function two(){const[a,b]=[...pts.values()];return{d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2}}
+// in the layout with small side pictures the finger works on the picture it touches; a tap makes that one large
+let hot='';const hk=()=>hot||main,tl=()=>hot?'cross':tool;
 // one finger: a pull on a line moves that line, any other pull goes through the slices of the view under the finger, a tap brings the cross there
 let hold=null,coast=0;const lines3=()=>{if(!S||pane.d3.hidden)return;const b=box(pane.d3);if(b.width&&lines)overlay(b,devicePixelRatio||1)};
-function through(d){const a=PL[main].s,o=cur[a];hold.acc+=d;const n=Math.trunc(hold.acc);if(!n)return true;hold.acc-=n;cur[a]=clamp(o+n,0,S.cd[a]-1);if(cur[a]===o)return false;go_();paintSlices();lines3();return true}
-const pace=()=>clamp(S.cd[PL[main].s]/(Math.max(box(pane[main]).height,230)*1.25),.12,1.3);
+function through(d){const a=PL[hk()].s,o=cur[a];hold.acc+=d;const n=Math.trunc(hold.acc);if(!n)return true;hold.acc-=n;cur[a]=clamp(o+n,0,S.cd[a]-1);if(cur[a]===o)return false;go_();paintSlices();lines3();return true}
+const pace=()=>clamp(S.cd[PL[hk()].s]/(Math.max(box(pane[hk()]).height,230)*1.25),.12,1.3);
 function pull(p,dx,dy,t){const h=hold;if(!h)return;h.x+=dx;h.y+=dy;
-  if(!h.how){if(Math.hypot(h.x,h.y)<6)return;const side=Math.abs(h.x)>Math.abs(h.y);h.how=h.nx&&h.ny?'both':side&&h.nx?'x':!side&&h.ny?'y':side&&view[main].z>1?'pan':'go';dy=h.y;dx=h.x}
+  if(!h.how){if(Math.hypot(h.x,h.y)<6)return;const side=Math.abs(h.x)>Math.abs(h.y);h.how=h.nx&&h.ny?'both':side&&h.nx?'x':!side&&h.ny?'y':side&&view[hk()].z>1?'pan':'go';dy=h.y;dx=h.x}
   if(h.how==='go'){const dt=Math.max(1,t-h.t);h.v=h.v*.6+(-dy*pace()/dt)*.4;h.t=t;through(-dy*pace())}
   else if(h.how==='pan')zoomAt(1,0,0,dx,0);
-  else{const g=geo(main),c=toScr(g,cur[g.p.u],cur[g.p.v]);setCross(h.how==='y'?c[0]:p[0],h.how==='x'?c[1]:p[1])}}
+  else{const g=geo(hk()),c=toScr(g,cur[g.p.u],cur[g.p.v]);setCross(h.how==='y'?c[0]:p[0],h.how==='x'?c[1]:p[1])}}
 function letgo(t){const h=hold;if(!h||h.how!=='go'){hold=null;return}if(t-h.t>80||Math.abs(h.v)<.02){hold=null;return}let l=performance.now();h.v=clamp(h.v,-.35,.35);
   const f=n=>{if(hold!==h||!S)return;const dt=Math.min(40,n-l);l=n;h.v*=Math.pow(.9955,dt);if(Math.abs(h.v)<.008||!through(h.v*dt)){hold=null;return}coast=requestAnimationFrame(f)};coast=requestAnimationFrame(f)}
-function setCross(x,y){const g=geo(main),v=toVox(g,x,y);cur[g.p.u]=clamp(Math.round(v[0]),0,g.W-1);cur[g.p.v]=clamp(Math.round(v[1]),0,g.H-1);paintSlices();lines3()}
+function setCross(x,y){const g=geo(hk()),v=toVox(g,x,y);cur[g.p.u]=clamp(Math.round(v[0]),0,g.W-1);cur[g.p.v]=clamp(Math.round(v[1]),0,g.H-1);paintSlices();lines3()}
 const toggle=k=>{main=k;big=!big;layout()};
 grid.addEventListener('click',e=>{const l=e.target.closest('[data-ls]');if(l){openList(l.closest('.pane').id.slice(2),l.dataset.ls,l);return}const b=e.target.closest('.ex,.cam,.dn');if(!b)return;const k=b.closest('.pane').id.slice(2);b.matches('.cam')?snap(k):b.matches('.dn')?full(k):toggle(k)});
-grid.addEventListener('pointerdown',e=>{if(!S||pts.size>1||e.target.closest('.pt,.ch'))return;hold=null;closeList();$('#bl').hidden=true;if(popped&&!['wl','nerve'].includes(popped))pop(null);const el=e.target.closest('.pane');if(!el)return;const k=el.id.slice(2);
-  if(!pts.size){moved=0;if(k!==main){main=k;layout();if(focus&&!big)return}}else if(k!==main)return;
+grid.addEventListener('pointerdown',e=>{if(!S||pts.size>1||e.target.closest('.pt,.ch,.sr'))return;hold=null;closeList();$('#bl').hidden=true;if(popped&&!['wl','nerve'].includes(popped))pop(null);const el=e.target.closest('.pane');if(!el)return;const k=el.id.slice(2);
+  if(!pts.size){moved=0;hot=focus&&!big&&k!==main?k:'';if(!hot&&k!==main){main=k;layout()}}else if(k!==hk())return;
   grid.setPointerCapture(e.pointerId);const p=loc(e);pts.set(e.pointerId,p);
   if(pts.size===2){last=two();hold=null;if(mq){meas=meas.filter(q=>q!==mq);mq=null}return}
-  down=p;if(main==='d3')return;
+  down=p;if(hk()==='d3')return;
   if(!S.three)return;
-  if(view[main].split>1&&tool!=='cross'){const b=box(pane[main]),[nx,ny]=SPL[view[main].split],at=tileAt(main,Math.min(ny-1,p[1]/b.height*ny|0)*nx+Math.min(nx-1,p[0]/b.width*nx|0));if(tool!=='wl'&&at>=0&&at<S.cd[PL[main].s]){cur[PL[main].s]=at;paint('ax','co','sa','d3')}return}
-  if(tool==='cross'){const g=geo(main),c=toScr(g,cur[g.p.u],cur[g.p.v]),near=opt.lines&&view[main].split<2,dx=Math.abs(c[0]-p[0]),dy=Math.abs(c[1]-p[1]),q=dx<22&&dy<22;hold={x:0,y:0,acc:0,v:0,t:e.timeStamp,nx:near&&(q||dx<13),ny:near&&(q||dy<13)}}
-  else if(tool==='nerve'){const g=geo(main),v=toVox(g,...p),q=[0,0,0];q[g.p.u]=clamp(v[0],0,g.W-1);q[g.p.v]=clamp(v[1],0,g.H-1);q[g.p.s]=cur[g.p.s];if(!nerve||!meas.includes(nerve))meas.push(nerve={t:'nerve',pts:[]});nerve.pts.push(q);paint('ax','co','sa','d3')}
-  else if(tool!=='wl'){const v=toVox(geo(main),...p);mq={t:tool,c:inkOf(tool),k:main,s:cur[PL[main].s],a:v,b:v,txt:'…'};meas.push(mq);paint(main)}});
-function zoomAt(f,x,y,dx,dy){const b=box(pane[main]);
-  if(main==='d3'){const m=Math.min(b.width,b.height),z=clamp(gl.zoom*f,.5,8);gl.px+=dx/m/z;gl.py-=dy/m/z;gl.zoom=z;paint('d3')}
-  else{const v=view[main],z=clamp(v.z*f,.7,12),r=z/v.z,cx=x-b.width/2,cy=y-b.height/2;v.x=cx-(cx-v.x)*r+dx;v.y=cy-(cy-v.y)*r+dy;v.z=z;paint(main)}}
+  if(view[hk()].split>1&&tl()!=='cross'){const b=box(pane[hk()]),[nx,ny]=SPL[view[hk()].split],at=tileAt(hk(),Math.min(ny-1,p[1]/b.height*ny|0)*nx+Math.min(nx-1,p[0]/b.width*nx|0));if(tl()!=='wl'&&at>=0&&at<S.cd[PL[hk()].s]){cur[PL[hk()].s]=at;paint('ax','co','sa','d3')}return}
+  if(tl()==='cross'){const g=geo(hk()),c=toScr(g,cur[g.p.u],cur[g.p.v]),near=!hot&&opt.lines&&view[hk()].split<2,dx=Math.abs(c[0]-p[0]),dy=Math.abs(c[1]-p[1]),q=dx<22&&dy<22;hold={x:0,y:0,acc:0,v:0,t:e.timeStamp,nx:near&&(q||dx<13),ny:near&&(q||dy<13)}}
+  else if(tl()==='nerve'){const g=geo(hk()),v=toVox(g,...p),q=[0,0,0];q[g.p.u]=clamp(v[0],0,g.W-1);q[g.p.v]=clamp(v[1],0,g.H-1);q[g.p.s]=cur[g.p.s];if(!nerve||!meas.includes(nerve))meas.push(nerve={t:'nerve',pts:[]});nerve.pts.push(q);paint('ax','co','sa','d3')}
+  else if(tl()!=='wl'){const v=toVox(geo(hk()),...p);mq={t:tool,c:inkOf(tool),k:hk(),s:cur[PL[hk()].s],a:v,b:v,txt:'…'};meas.push(mq);paint(hk())}});
+function zoomAt(f,x,y,dx,dy){const b=box(pane[hk()]);
+  if(hk()==='d3'){const m=Math.min(b.width,b.height),z=clamp(gl.zoom*f,.5,8);gl.px+=dx/m/z;gl.py-=dy/m/z;gl.zoom=z;paint('d3')}
+  else{const v=view[hk()],z=clamp(v.z*f,.7,12),r=z/v.z,cx=x-b.width/2,cy=y-b.height/2;v.x=cx-(cx-v.x)*r+dx;v.y=cy-(cy-v.y)*r+dy;v.z=z;paint(hk())}}
 grid.addEventListener('pointermove',e=>{if(!S||!pts.has(e.pointerId))return;const p=loc(e),o=pts.get(e.pointerId);pts.set(e.pointerId,p);const dx=p[0]-o[0],dy=p[1]-o[1];moved+=Math.abs(dx)+Math.abs(dy);
   if(pts.size===2){const t=two();zoomAt(t.d/last.d,t.x,t.y,t.x-last.x,t.y-last.y);last=t;return}
-  if(main==='d3'){gl.yaw-=dx*.009;gl.pitch=clamp(gl.pitch+dy*.009,-1.57,1.57);paint('d3');return}
-  if(!S.three&&tool!=='wl'){zoomAt(1,0,0,dx,dy);return}
-  if(tool==='cross')pull(p,dx,dy,e.timeStamp);
-  else if(tool==='wl'){const r=(S.hi-S.lo)/500,w=Math.max((hi-lo)+dx*r*1.5,(S.hi-S.lo)*.02),c=(hi+lo)/2-(-dy)*r;wl(c-w/2,c+w/2);paintSlices()}
-  else if(mq){mq.b=toVox(geo(main),...p);paint(main)}});
+  if(hk()==='d3'){gl.yaw-=dx*.009;gl.pitch=clamp(gl.pitch+dy*.009,-1.57,1.57);paint('d3');return}
+  if(!S.three&&tl()!=='wl'){zoomAt(1,0,0,dx,dy);return}
+  if(tl()==='cross')pull(p,dx,dy,e.timeStamp);
+  else if(tl()==='wl'){const r=(S.hi-S.lo)/500,w=Math.max((hi-lo)+dx*r*1.5,(S.hi-S.lo)*.02),c=(hi+lo)/2-(-dy)*r;wl(c-w/2,c+w/2);paintSlices()}
+  else if(mq){mq.b=toVox(geo(hk()),...p);paint(hk())}});
 const up=e=>{if(!pts.delete(e.pointerId)||!S)return;
-  if(!pts.size&&tool==='cross'&&main!=='d3'&&S.three){if(e.type==='pointerup'&&moved<8&&hold){hold=null;
-      if(view[main].split>1){const b=box(pane[main]),[nx,ny]=SPL[view[main].split],p=down,at=tileAt(main,Math.min(ny-1,p[1]/b.height*ny|0)*nx+Math.min(nx-1,p[0]/b.width*nx|0));if(at>=0&&at<S.cd[PL[main].s]){cur[PL[main].s]=at;paint('ax','co','sa','d3')}}
+  if(hot&&!pts.size&&moved<8&&e.type==='pointerup'){hold=null;main=hot;hot='';layout();return}
+  if(!pts.size&&tl()==='cross'&&hk()!=='d3'&&S.three){if(e.type==='pointerup'&&moved<8&&hold){hold=null;
+      if(view[hk()].split>1){const b=box(pane[hk()]),[nx,ny]=SPL[view[hk()].split],p=down,at=tileAt(hk(),Math.min(ny-1,p[1]/b.height*ny|0)*nx+Math.min(nx-1,p[0]/b.width*nx|0));if(at>=0&&at<S.cd[PL[hk()].s]){cur[PL[hk()].s]=at;paint('ax','co','sa','d3')}}
       else setCross(...down)}
     else letgo(e.timeStamp)}
-  if(!pts.size&&e.type==='pointerup'&&moved<8&&S.three&&(tool==='cross'||tool==='wl'||main==='d3')){const t=e.timeStamp;if(t-tapT<320&&tapK===main){tapT=0;toggle(main);return}tapT=t;tapK=main}
-  if(mq){const g=geo(main),q=mq;mq=null;
+  if(!pts.size&&e.type==='pointerup'&&moved<8&&S.three&&(tl()==='cross'||tl()==='wl'||hk()==='d3')){const t=e.timeStamp;if(t-tapT<320&&tapK===hk()){tapT=0;toggle(hk());return}tapT=t;tapK=hk()}
+  if(mq){const g=geo(hk()),q=mq;mq=null;
     if(e.type==='pointercancel')meas=meas.filter(x=>x!==q);
     else if(q.t==='text')askText(q);
     else if(Math.hypot((q.a[0]-q.b[0])*g.su*g.s,(q.a[1]-q.b[1])*g.sv*g.s)<8)meas=meas.filter(x=>x!==q);
     else if(q.t==='area')q.m=mean(q);
-    paint(main)}};
+    paint(hk())}};
 let noteQ=null;
 function askText(q){noteQ=q;$('#nt').value='';inks();$('#note').showModal()}
 $('#nf').onsubmit=e=>{e.preventDefault();const t=$('#nt').value.trim();if(noteQ){if(t)noteQ.txt=t;else meas=meas.filter(x=>x!==noteQ);noteQ=null}$('#note').close();paintSlices()};
 $('#note').onclose=()=>{if(noteQ){meas=meas.filter(x=>x!==noteQ);noteQ=null;paintSlices()}};$('#nx').onclick=()=>$('#note').close();
 grid.addEventListener('pointerup',up);grid.addEventListener('pointercancel',up);
-let roll=0;grid.addEventListener('wheel',e=>{e.preventDefault();if(!S)return;const el=e.target.closest('.pane');if(el&&el.id.slice(2)!==main&&!focus){main=el.id.slice(2);layout()}
-  if(main==='d3'||!S.three||e.ctrlKey)return zoomAt(Math.exp(-e.deltaY*.002),...loc(e),0,0);roll+=e.deltaY/(e.deltaMode?3:60);const n=Math.trunc(roll);if(n){roll-=n;const a=PL[main].s;cur[a]=clamp(cur[a]-n,0,S.cd[a]-1);paintSlices();lines3()}},{passive:false});
+let roll=0;grid.addEventListener('wheel',e=>{e.preventDefault();if(!S)return;const el=e.target.closest('.pane');hot='';if(el&&el.id.slice(2)!==main){if(focus&&!big)hot=el.id.slice(2);else{main=el.id.slice(2);layout()}}
+  if(hk()==='d3'||!S.three||e.ctrlKey)return zoomAt(Math.exp(-e.deltaY*.002),...loc(e),0,0);roll+=e.deltaY/(e.deltaMode?3:60);const n=Math.trunc(roll);if(n){roll-=n;const a=PL[hk()].s;cur[a]=clamp(cur[a]-n,0,S.cd[a]-1);paintSlices();lines3()}},{passive:false});
+// a thin glass slider at the left edge of the large view: through the slices, and into the 3D picture
+const rider={};for(const k of['ax','co','sa','d3']){const r=document.createElement('div');r.className='sr';r.setAttribute('role','slider');r.tabIndex=0;r.setAttribute('aria-label',k==='d3'?'Cut into the 3D view':PL[k].n+' slice');r.innerHTML='<i></i><b></b><span></span>';pane[k].append(r);rider[k]=r;let id=null;
+  const n=()=>k==='d3'?800:S.cd[PL[k].s]-1,get=()=>k==='d3'?gl.cut*1000:cur[PL[k].s],put=v=>{v=clamp(Math.round(v),0,n());if(k==='d3'){gl.cut=v/1000;$('#cut').value=v;fill();paint('d3')}else{if(v===cur[PL[k].s])return;cur[PL[k].s]=v;go_();paintSlices();lines3()}ride(k)};
+  const to=e=>{const y=loc(e,r)[1],H=r.clientHeight-24;put((k==='d3'?(y-12)/H:1-(y-12)/H)*n())};
+  r.addEventListener('pointerdown',e=>{if(!S||id!=null)return;e.stopPropagation();closeList();hold=null;id=e.pointerId;r.setPointerCapture(id);r.classList.add('on');to(e)});
+  r.addEventListener('pointermove',e=>{if(e.pointerId===id){e.stopPropagation();if(S)to(e)}});for(const t of['pointerup','pointercancel'])r.addEventListener(t,e=>{if(e.pointerId===id){id=null;e.stopPropagation();r.classList.remove('on')}});
+  r.addEventListener('keydown',e=>{const d={ArrowUp:1,ArrowDown:-1}[e.key];if(d&&S){e.preventDefault();e.stopPropagation();put(get()+(k==='d3'?-d*20:d))}})}
+// only the large picture beside the three small ones has it
+function rides(k){return focus&&!big&&k===main&&S.three&&!pat()}
+function ride(k){const r=rider[k];if(!r||!S||!S.three)return;const d=k==='d3',n=d?800:S.cd[PL[k].s]-1,v=d?gl.cut*1000:cur[PL[k].s],f=n?clamp(v/n,0,1):0;r.style.setProperty('--f',d?f:1-f);r.setAttribute('aria-valuemax',n);r.setAttribute('aria-valuenow',Math.round(v));r.lastChild.textContent=d?Math.round(f*100)+'%':Math.round(v)+1}
 $('#sl').oninput=e=>{cur[PL[main].s]=+e.target.value;go_();paintSlices();lines3()};
 for(const[b,d]of[['#prev',-1],['#next',1]])$(b).onclick=()=>{const a=PL[main].s;cur[a]=clamp(cur[a]+d,0,S.cd[a]-1);paintSlices();lines3()};
 $('#thr').oninput=e=>{thr=e.target.value/1000;paint('d3')};$('#cut').oninput=e=>{gl.cut=e.target.value/1000;paint('d3')};

@@ -50,8 +50,8 @@ export function makeXV(h){ // h: what the viewer lends (scan, slice pictures, sa
   function letters(c,k,w,H,px){const S=h.S();if(!S.known)return;c.font=`600 ${px}px Dento,sans-serif`;c.fillStyle='#f4fbfa';c.shadowColor='#000';c.shadowBlur=px/3;c.textBaseline='middle';c.textAlign='center';const t=k!=='ceph'?['R','L']:['P','A'];c.fillText(t[0],px*1.1,H/2);c.fillText(t[1],w-px*1.1,H/2);c.shadowBlur=0}
   function drawPic(quick){const k=on,o=make(k,quick),r=R[k==='imp'?'pan':k],[c,w,H]=size(cp,xp),s=Math.min(w/r.mw,H/r.mh)*z.k,W=r.mw*s,T=r.mh*s;const lx=Math.max(0,(W-w)/2),ly=Math.max(0,(T-H)/2);z.x=clamp(z.x,-lx,lx);z.y=clamp(z.y,-ly,ly);c.drawImage(o,(w-W)/2+z.x,(H-T)/2+z.y,W,T);if(k==='imp')paintPan(c,(w-W)/2+z.x,(H-T)/2+z.y,W,T);letters(c,k,w,H,13)}
   function draw(quick){if(!on||!h.S()||raf)return;raf=requestAnimationFrame(()=>{raf=0;if(!on||!h.S())return;if(on!=='ceph')drawAx();drawPic(quick);if(on==='imp'){const[c,w,H]=size(cc,xc);paintSec(c,w,H)}h.fill();if(quick){clearTimeout(calm);calm=setTimeout(()=>draw(false),220)}})}
-  function ui(){el.hidden=!on;if(!on)return;const imp=on==='imp';xa.hidden=on==='ceph';xc.hidden=!imp;el.classList.toggle('imp',imp);xa.querySelector('b').textContent=imp?'Arch':'Tooth line';document.querySelectorAll('#c4 .im').forEach(b=>b.hidden=!imp);$('#xn').textContent=NOTE[on];xp.querySelector('b').textContent=imp?'Panoramic':XN[on];document.querySelectorAll('#c4 [data-x]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.x===on));$('#xauto').hidden=on!=='pan';$('#bxt').hidden=on!=='pan';$('#xb').value=light[imp?'pan':on]*100;if(imp)sizes();if(on==='pan'){$('#xt').value=ready().thick;$('#xtl').textContent=A.thick+' mm'}}
-  const save=()=>{keep={P:A.P,z:A.z,thick:A.thick,imps:keep.imps||[]};h.touch()};
+  function ui(){el.hidden=!on;if(!on)return;const imp=on==='imp';xa.hidden=on==='ceph';xc.hidden=!imp;el.classList.toggle('imp',imp);xa.querySelector('b').textContent=imp?'Arch':'Tooth line';document.querySelectorAll('#c4 .im').forEach(b=>b.hidden=!imp);$('#xn').textContent=NOTE[on];xp.querySelector('b').textContent=imp?'Panoramic':XN[on];document.querySelectorAll('#c4 [data-x]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.x===on));$('#xauto').hidden=on==='ceph';$('#bxt').hidden=on!=='pan';$('#xb').value=light[imp?'pan':on]*100;if(imp)sizes();if(on==='pan'){$('#xt').value=ready().thick;$('#xtl').textContent=A.thick+' mm'}}
+  const save=()=>{keep={v:2,P:A.P,z:A.z,thick:A.thick,imps:keep.imps||[]};h.touch()};
   const cap=v=>v+' mm';function sizes(){const m=imps()[I.sel];if(m){I.len=m.len;I.dia=m.dia}$('#il span').textContent=cap(I.len);$('#iw span').textContent=cap(I.dia);$('#ij span').textContent=I.up?'Upper':'Lower';$('#inv').setAttribute('aria-pressed',I.nv);$('#idl').disabled=!m;
     for(const[id,v]of[['#pop-il',I.len],['#pop-iw',I.dia]])document.querySelectorAll(id+' button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.z===v))}
   const place=(m,t,z,ang,up)=>{const q=at(),sn=Math.sin(ang),cs_=Math.cos(ang)*(up?1:-1);m.p=[q[0]+q[2]*t,q[1]+q[3]*t,z];m.d=[q[2]*sn,q[3]*sn,cs_]},lean=m=>{const q=at();return[flat(m.p,q)[0],m.p[2],Math.atan2(m.d[0]*q[2]+m.d[1]*q[3],Math.abs(m.d[2])),m.d[2]>0]};
@@ -59,7 +59,7 @@ export function makeXV(h){ // h: what the viewer lends (scan, slice pictures, sa
   const api={get on(){return on},get arch(){return A},line:()=>ready(),state:()=>keep.P?keep:null,
     reset(){on=null;A=null;keep={};I={s:null,sel:-1,cz:null,nv:false,len:10,dia:4.2,up:false};sc.id=sc.key='';R={};key={};light={pan:0,ceph:0};ui()},
     get imps(){return keep.imps||[]},addImp(){$('#ia').click()},
-    restore(q){if(q&&q.P){keep=q;A=null;if(on){ui();draw()}}},
+    restore(q){if(q&&q.P){const S=h.S(),H=S.cd[2]*S.cs[2];if(!q.v&&H>95&&q.z>75)q={thick:q.thick};keep=q;A=null;if(on){ui();draw()}}},
     open(k){on=k;z={k:1,x:0,y:0};const fresh=k!=='ceph'&&!A;I.nv=false;ui();h.layout();if(fresh&&ready().guess)h.toast('The teeth could not be found. Drag the points onto the tooth line.')},
     close(){if(on){on=null;ui()}},draw,
     // the whole picture at its own size, for saving
@@ -94,10 +94,10 @@ export function makeXV(h){ // h: what the viewer lends (scan, slice pictures, sa
   xp.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,h.loc(e,xp));const m=mid();if(Math.hypot(m.x-last.x,m.y-last.y)>3)tap=0;if(xp.cut&&pts.size===1){const c=xp.cut,k=sc.pan,i=clamp((m.x-k.x0)/k.W*(k.L-1)+c.off,0,k.L-1),n=c.imp>=0&&imps()[c.imp],l=n&&lean(n);I.s=i;if(n){place(n,...l);c.did=true}else{I.sel=imps().findIndex(m=>Math.abs(near(m.p)-I.s)<8);sizes()}last=m;draw();return}zoom(pts.size>1?m.d/last.d:1,m.x,m.y,m.x-last.x,m.y-last.y);last=m});
   for(const t of['pointerup','pointercancel'])xp.addEventListener(t,e=>{if(xp.cut){if(xp.cut.did)save();else if(xp.cut.imp<0&&tap&&sc.pan){I.s=clamp((h.loc(e,xp)[0]-sc.pan.x0)/sc.pan.W*(sc.pan.L-1),0,sc.pan.L-1);draw()}xp.cut=null}pts.delete(e.pointerId);if(pts.size)last=mid()});
   xp.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();const p=h.loc(e,xp);zoom(Math.exp(-e.deltaY*.002),p[0],p[1],0,0)},{passive:false});
-  $('#xl').oninput=e=>{const S=h.S();ready().z=e.target.value/1000*S.cd[2]*S.cs[2];draw(true)};$('#xl').onchange=save;
+  $('#xl').oninput=e=>{const S=h.S();const a=ready();a.z=e.target.value/1000*S.cd[2]*S.cs[2];a.moved=true;draw(true)};$('#xl').onchange=save;
   $('#xt').oninput=e=>{ready().thick=+e.target.value;$('#xtl').textContent=A.thick+' mm';draw(true)};$('#xt').onchange=save;
   $('#xb').oninput=e=>{light[on==='imp'?'pan':on]=e.target.value/100;draw(false)};
-  $('#xauto').onclick=()=>{keep={thick:A&&A.thick,imps:keep.imps};A=null;ready();h.toast(A.guess?'The teeth could not be found. Drag the points onto the tooth line.':'Line placed on the teeth');save();ui();draw()};
+  $('#xauto').onclick=()=>{const S=h.S(),z=A&&A.moved?A.z:null,a=z!=null&&findArch(S,z);keep={thick:A&&A.thick,imps:keep.imps};A=null;if(a){a.thick=keep.thick||12;A=a}else ready();sc.id='';h.toast(A.guess?'The teeth could not be found. Drag the points onto the tooth line.':'Line placed on the teeth');save();ui();draw()};
   document.querySelectorAll('#c4 [data-x]').forEach(b=>b.onclick=()=>api.open(b.dataset.x));
   $('#xd').onclick=()=>h.save(on);
   return api}
