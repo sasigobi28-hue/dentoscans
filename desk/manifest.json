@@ -1,0 +1,1 @@
+{"name": "The Dento Scans Desk", "short_name": "Dento Desk", "start_url": "./", "display": "standalone", "background_color": "#1d1740", "theme_color": "#1d1740", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
